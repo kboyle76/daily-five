@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Daily Five</title>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
+<meta name="description" content="Daily Five is a set of five daily puzzles: Stars (one star per row, column and colored region, none touching), Halves (two-symbol 6x6 grid with same/opposite clues), Trail (one path through numbered checkpoints filling every square), Glow (one lantern per row and column, numbered stones count neighbors) and Tumble (swap letter tiles within columns until every row is a word). Each has a new puzzle every day, a timer, hints, streaks and a shared family scoreboard. Similar to star battle, takuzu, numberlink and word-tile puzzles.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#15171c);--card:light-dark(#fff,#1f232b);--ink:light-dark(#1d1f24,#eef0f4);--mute:light-dark(#6b6f78,#9aa0ab);--line:light-dark(#1d1f24,#0b0c0f);--band:#173f4a;--acc:#ff6b4a;--ok:#2e9e6a;--bad:#e0383e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--band);color:#fff;padding:14px 16px 0;padding-top:max(14px,env(safe-area-inset-top))}
+.top{max-width:520px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:28px;line-height:1.05;margin:0;font-weight:900;letter-spacing:-.5px}
+h1 span{color:var(--acc)}
+#date{font-size:14px;opacity:.8}
+nav{max-width:520px;margin:12px auto 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+nav button{border:0;border-radius:12px 12px 0 0;padding:10px 1px 12px;background:#ffffff1f;color:#fff;font-weight:800;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button small{font-size:12px;font-weight:600;opacity:.8}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+nav button .ck{color:var(--ok)}
+</style>
+<header><div class="top"><h1>Daily <span>Five</span></h1><div id="date"></div></div>
+<nav id="tabs" role="tablist"></nav></header>
+
+<style>
+main{max-width:520px;margin:0 auto;padding:14px 14px 40px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.mode{display:flex;background:var(--card);border-radius:999px;padding:3px;box-shadow:0 1px 0 #0000000f}
+.mode button{border:0;background:none;color:var(--mute);padding:8px 14px;border-radius:999px;font-weight:800;font-size:14px;min-height:38px}
+.mode button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#timer{font-weight:900;font-size:22px;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:6px}
+#sub{color:var(--mute);font-size:14px;margin:-4px 0 10px;min-height:21px}
+.wrap{position:relative;width:min(100%,460px);margin:0 auto;aspect-ratio:1}
+.board{position:absolute;inset:0;display:grid;touch-action:none;user-select:none;-webkit-user-select:none;border:3px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.cell{position:relative;display:grid;place-items:center;border-style:solid;border-color:var(--line);border-width:0}
+.cell svg{width:62%;height:62%;pointer-events:none}
+.x{font-weight:800;color:#1d1f24aa;font-size:clamp(12px,3.6vw,18px);pointer-events:none}
+.cell.bad{background-image:repeating-linear-gradient(45deg,#e0383e33 0 5px,transparent 5px 10px)}
+.ctr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px auto 0;width:min(100%,460px)}
+.ctr button{border:0;border-radius:12px;background:var(--card);color:var(--ink);font-weight:800;min-height:46px;box-shadow:0 1px 0 #00000014}
+.ctr button:focus-visible,.mode button:focus-visible,nav button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.ctr button:active{transform:translateY(1px)}
+details{margin:18px auto 0;width:min(100%,460px);background:var(--card);border-radius:12px;padding:4px 14px}
+summary{font-weight:800;padding:10px 0;cursor:pointer}
+details ul{margin:0 0 12px;padding-left:20px}
+.gen{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-weight:800}
+.stats{display:flex;justify-content:center;gap:22px;margin-top:14px;color:var(--mute);font-size:14px}
+.stats b{display:block;color:var(--ink);font-size:20px;text-align:center}
+</style>
+<main>
+<div class="bar"><div class="mode" id="mode"><button data-m="daily" aria-pressed="true">Today</button><button data-m="practice" aria-pressed="false">Practice</button></div>
+<div id="timer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg><span id="tt">0:00</span></div></div>
+<div id="sub"></div>
+<div class="wrap" id="wrap"></div>
+<div class="ctr"><button id="undo">Undo</button><button id="clear">Clear</button><button id="hint">Hint</button><button id="newp">New</button></div>
+<div class="stats" id="stats"></div>
+<style>
+#sb{margin:22px auto 0;width:min(100%,460px)}
+#sb h2{font-size:22px;line-height:1.1;margin:0 0 4px;font-weight:900}
+#sb .note{color:var(--mute);font-size:14px;margin:0 0 10px}
+#sb table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border-radius:12px;overflow:hidden;font-size:14px;font-variant-numeric:tabular-nums;margin-bottom:12px}
+#sb th,#sb td{padding:9px 4px;text-align:center;border-bottom:1px solid light-dark(#ece8e0,#2a2f38)}
+#sb th{font-size:12px;color:var(--mute);font-weight:800}
+#sb tr:last-child td{border-bottom:0}
+#sb td:first-child,#sb th:first-child{text-align:left;padding-left:12px;font-weight:800;max-width:7.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sb td.best{color:#fff;background:var(--acc);font-weight:900}
+#sb .h{font-size:11px;opacity:.75}
+</style>
+<section id="sb"><h2>Family scoreboard</h2><p class="note" id="sbNote">Today's puzzles. The fastest time for each game is highlighted, and a small h means hints were used.</p><div id="sbBody" class="note">Loading scores…</div></section>
+<details id="rules"><summary>How to play</summary><div id="rulesBody"></div></details>
+</main>
+
+<style>
+.win{position:fixed;inset:0;background:#0d1a1fcc;display:none;place-items:center;padding:20px;z-index:5}
+.win.on{display:grid;animation:fade .25s}
+.wbox{background:var(--card);color:var(--ink);border-radius:20px;padding:26px 22px;width:min(100%,360px);text-align:center}
+.wbox h2{font-size:34px;line-height:1.05;margin:0 0 6px;font-weight:900}
+.wbox .big{font-size:44px;font-weight:900;color:var(--acc);font-variant-numeric:tabular-nums}
+.wbox p{color:var(--mute);margin:4px 0 16px}
+.wbox .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wbox button{border:0;border-radius:12px;min-height:46px;font-weight:800;background:var(--bg);color:var(--ink)}
+.wbox button.pri{background:var(--acc);color:#fff}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{50%{transform:scale(1.25)}}
+.pop svg{animation:pop .2s}
+</style>
+<style>
+.gate{position:fixed;inset:0;background:var(--band);display:none;place-items:center;padding:20px;z-index:9}
+.gate.on{display:grid}
+.gate form{background:var(--card);color:var(--ink);border-radius:20px;padding:26px 22px;width:min(100%,360px)}
+.gate h2{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:900}
+.gate label{display:block;color:var(--mute);margin-bottom:10px}
+.gate input{width:100%;font:inherit;font-size:18px;padding:12px 14px;border-radius:12px;border:2px solid light-dark(#d6d1c7,#3a404b);background:var(--bg);color:var(--ink)}
+.gate input:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.gate .row{display:flex;gap:8px;margin-top:14px}
+.gate button{flex:1;border:0;border-radius:12px;min-height:48px;font-weight:800;background:var(--acc);color:#fff}
+.gate button#gX{background:var(--bg);color:var(--ink)}
+.gate .err{color:var(--bad);min-height:22px;margin:8px 0 0;font-size:14px}
+</style>
+<div class="gate" id="gate"><form id="gF" autocomplete="off"><h2 id="gT"></h2><label id="gL" for="gI"></label><input id="gI"><p class="err" id="gE"></p><div class="row"><button type="button" id="gX">Cancel</button><button type="submit">Continue</button></div></form></div>
+<div class="win" id="win"><div class="wbox"><h2 id="wt">Solved!</h2><div class="big" id="wtime"></div><p id="wmsg"></p><div class="row"><button id="wnext" class="pri">Next game</button><button id="wclose">View board</button></div></div></div>
+
+<script>
+// ===== shared =====
+function hashStr(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}return ()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return (h^=h>>>16)>>>0}}
+function makeRng(seed){let a=hashStr(seed)();return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const ri=(rng,n)=>Math.floor(rng()*n);
+function shuffle(rng,a){for(let i=a.length-1;i>0;i--){const j=ri(rng,i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+
+// ===== STARS (one star per row/col/region, no touching) =====
+function starsPlacement(rng,N){
+  const p=[],used=new Array(N).fill(false);
+  const go=r=>{if(r===N)return true;const cs=shuffle(rng,[...Array(N).keys()]);
+    for(const c of cs){if(used[c])continue;if(r>0&&Math.abs(c-p[r-1])<2)continue;used[c]=true;p[r]=c;if(go(r+1))return true;used[c]=false}return false};
+  go(0);return p;
+}
+function starsCount(reg,N,limit){ // count solutions up to limit
+  let cnt=0;const sols=[];const colU=new Array(N).fill(false),regU=new Array(N).fill(false),p=[];
+  const go=r=>{if(r===N){cnt++;sols.push(p.slice());return cnt>=limit}
+    for(let c=0;c<N;c++){if(colU[c])continue;if(r>0&&Math.abs(c-p[r-1])<2)continue;const g=reg[r*N+c];if(regU[g])continue;
+      colU[c]=regU[g]=true;p[r]=c;if(go(r+1))return true;colU[c]=regU[g]=false}return false};
+  go(0);return sols;
+}
+function regionConnectedWithout(reg,N,g,skip){
+  const cells=[];for(let i=0;i<N*N;i++)if(reg[i]===g&&i!==skip)cells.push(i);
+  if(!cells.length)return false;const seen=new Set([cells[0]]),st=[cells[0]];
+  while(st.length){const i=st.pop(),r=i/N|0,c=i%N;for(const[dr,dc]of[[1,0],[-1,0],[0,1],[0,-1]]){const rr=r+dr,cc=c+dc;if(rr<0||cc<0||rr>=N||cc>=N)continue;const j=rr*N+cc;if(j!==skip&&reg[j]===g&&!seen.has(j)){seen.add(j);st.push(j)}}}
+  return seen.size===cells.length;
+}
+// human-style logic solver; returns {solved, score}
+function starsLogic(reg,N){
+  const S=new Array(N*N).fill(0); // 0 unknown 1 star -1 x
+  const units=[];for(let r=0;r<N;r++)units.push([...Array(N).keys()].map(c=>r*N+c));
+  for(let c=0;c<N;c++)units.push([...Array(N).keys()].map(r=>r*N+c));
+  for(let g=0;g<N;g++)units.push([...Array(N*N).keys()].filter(i=>reg[i]===g));
+  const peers=i=>{const r=i/N|0,c=i%N,s=new Set();for(let k=0;k<N;k++){s.add(r*N+k);s.add(k*N+c)}for(let j=0;j<N*N;j++)if(reg[j]===reg[i])s.add(j);
+    for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const rr=r+dr,cc=c+dc;if(rr>=0&&cc>=0&&rr<N&&cc<N)s.add(rr*N+cc)}s.delete(i);return s};
+  const P=[...Array(N*N).keys()].map(peers);
+  let score=0,usedB=0,usedC=0;
+  const place=i=>{S[i]=1;for(const j of P[i])if(S[j]===0)S[j]=-1};
+  for(let guard=0;guard<500;guard++){
+    let prog=false;
+    // A: singles
+    for(const u of units){if(u.some(i=>S[i]===1))continue;const un=u.filter(i=>S[i]===0);if(un.length===0)return{solved:false,score};if(un.length===1){place(un[0]);prog=true}}
+    if(prog)continue;
+    // B: placing a star here would empty some unit
+    for(let i=0;i<N*N&&!prog;i++){if(S[i]!==0)continue;const kill=P[i];
+      for(const u of units){if(u.includes(i)||u.some(j=>S[j]===1))continue;if(u.every(j=>S[j]!==0||kill.has(j))){S[i]=-1;prog=true;usedB++;score+=2;break}}}
+    if(prog)continue;
+    // C: pigeonhole — k regions confined to k rows/cols (and reverse)
+    const open=units.map(u=>u.some(i=>S[i]===1)?null:u.filter(i=>S[i]===0));
+    const tryGroup=(srcIdx,key)=>{ // srcIdx: list of unit indices (e.g. regions); key maps cell->line id
+      const M=srcIdx.length;
+      for(let mask=1;mask<(1<<M)&&!prog;mask++){const k=bitc(mask);if(k>=M||k>4)continue;
+        const lines=new Set(),cells=new Set();let ok=true;
+        for(let b=0;b<M;b++)if(mask>>b&1){const u=open[srcIdx[b]];if(!u){ok=false;break}for(const i of u){lines.add(key(i));cells.add(i)}}
+        if(!ok||lines.size!==k)continue;
+        for(let i=0;i<N*N;i++)if(S[i]===0&&lines.has(key(i))&&!cells.has(i)){S[i]=-1;prog=true}
+        if(prog){usedC++;score+=3+k}}
+    };
+    const regIdx=[...Array(N).keys()].map(g=>2*N+g).filter(x=>open[x]);
+    const rowIdx=[...Array(N).keys()].filter(x=>open[x]);
+    const colIdx=[...Array(N).keys()].map(c=>N+c).filter(x=>open[x]);
+    tryGroup(regIdx,i=>'r'+(i/N|0));if(prog)continue;
+    tryGroup(regIdx,i=>'c'+i%N);if(prog)continue;
+    tryGroup(rowIdx,i=>'g'+reg[i]);if(prog)continue;
+    tryGroup(colIdx,i=>'g'+reg[i]);if(prog)continue;
+    break;
+  }
+  const solved=S.filter(x=>x===1).length===N;
+  return{solved,score,usedB,usedC};
+}
+function bitc(m){let c=0;while(m){c+=m&1;m>>=1}return c}
+function genStars(rng,N){
+  for(let attempt=0;attempt<400;attempt++){
+    const sol=starsPlacement(rng,N);
+    const reg=new Array(N*N).fill(-1);
+    const ids=shuffle(rng,[...Array(N).keys()]);
+    for(let r=0;r<N;r++)reg[r*N+sol[r]]=ids[r];
+    const w=[...Array(N)].map(()=>0.15+rng()**1.5); // uneven region growth
+    let left=N*N-N;
+    while(left>0){
+      // pick region by weight among those with frontier
+      const fr=[...Array(N)].map(()=>[]);
+      for(let i=0;i<N*N;i++)if(reg[i]===-1){const r=i/N|0,c=i%N;for(const[dr,dc]of[[1,0],[-1,0],[0,1],[0,-1]]){const rr=r+dr,cc=c+dc;if(rr<0||cc<0||rr>=N||cc>=N)continue;const g=reg[rr*N+cc];if(g>=0)fr[g].push(i)}}
+      let tot=0;for(let g=0;g<N;g++)if(fr[g].length)tot+=w[g];
+      let x=rng()*tot,g=0;for(;g<N;g++){if(!fr[g].length)continue;x-=w[g];if(x<=0)break}
+      if(g>=N)g=fr.findIndex(f=>f.length);
+      const i=fr[g][ri(rng,fr[g].length)];reg[i]=g;left--;
+    }
+    const starCells=new Set(sol.map((c,r)=>r*N+c));
+    let unique=false;
+    for(let it=0;it<200;it++){
+      const sols=starsCount(reg,N,2);
+      if(sols.length===1){unique=true;break}
+      const alt=sols.find(s=>s.some((c,r)=>c!==sol[r]));
+      const cand=[];
+      alt.forEach((c,r)=>{const i=r*N+c;if(starCells.has(i))return;const rr=r;
+        for(const[dr,dc]of[[1,0],[-1,0],[0,1],[0,-1]]){const a=rr+dr,b=c+dc;if(a<0||b<0||a>=N||b>=N)continue;const g=reg[a*N+b];if(g!==reg[i])cand.push([i,g])}});
+      shuffle(rng,cand);let done=false;
+      for(const[i,g]of cand){if(regionConnectedWithout(reg,N,reg[i],i)){reg[i]=g;done=true;break}}
+      if(!done)break;
+    }
+    if(!unique)continue;
+    const L=starsLogic(reg,N);
+    if(!L.solved)continue;
+    if(L.score<N+8||L.usedB+L.usedC<3)continue; // too easy: reject
+    return{N,reg,sol,score:L.score};
+  }
+  return null;
+}
+
+// ===== BALANCE (binary 6x6) =====
+const BN=6;
+const LINEPATS=(()=>{const out=[];for(let m=0;m<64;m++){const a=[...Array(6)].map((_,i)=>m>>i&1);if(a.filter(x=>x).length!==3)continue;let ok=true;for(let i=0;i<4;i++)if(a[i]===a[i+1]&&a[i]===a[i+2])ok=false;if(ok)out.push(a)}return out})();
+function balanceFull(rng){
+  const g=new Array(36).fill(-1);
+  const ok=(i)=>{const r=i/6|0,c=i%6,v=g[i];
+    let rc=0,cc=0;for(let k=0;k<6;k++){if(g[r*6+k]===v)rc++;if(g[k*6+c]===v)cc++}if(rc>3||cc>3)return false;
+    if(c>=2&&g[i-1]===v&&g[i-2]===v)return false;if(r>=2&&g[i-6]===v&&g[i-12]===v)return false;return true};
+  const go=i=>{if(i===36)return true;for(const v of shuffle(rng,[0,1])){g[i]=v;if(ok(i)&&go(i+1))return true}g[i]=-1;return false};
+  go(0);return g;
+}
+// clues: givens: Map idx->val; edges: list {a,b,same}
+function balanceLogic(givens,edges){
+  const g=new Array(36).fill(-1);for(const[i,v]of givens)g[i]=v;
+  const lines=[];for(let r=0;r<6;r++)lines.push([0,1,2,3,4,5].map(c=>r*6+c));for(let c=0;c<6;c++)lines.push([0,1,2,3,4,5].map(r=>r*6+c));
+  const eAt=new Map();for(const e of edges)eAt.set(e.a+','+e.b,e.same);
+  let passes=0;
+  for(;;){passes++;let prog=false;
+    for(const L of lines){
+      const ps=LINEPATS.filter(p=>{for(let k=0;k<6;k++)if(g[L[k]]>=0&&g[L[k]]!==p[k])return false;
+        for(let k=0;k<5;k++){const s=eAt.get(L[k]+','+L[k+1]);if(s===undefined)continue;if((p[k]===p[k+1])!==s)return false}return true});
+      if(!ps.length)return{solved:false,contra:true};
+      for(let k=0;k<6;k++){if(g[L[k]]>=0)continue;const v=ps[0][k];if(ps.every(p=>p[k]===v)){g[L[k]]=v;prog=true}}
+    }
+    if(!prog)break;
+  }
+  return{solved:g.every(x=>x>=0),passes,grid:g};
+}
+function genBalance(rng){
+  for(let attempt=0;attempt<300;attempt++){
+    const sol=balanceFull(rng);
+    const allE=[];for(let r=0;r<6;r++)for(let c=0;c<6;c++){const i=r*6+c;if(c<5)allE.push({a:i,b:i+1,same:sol[i]===sol[i+1]});if(r<5)allE.push({a:i,b:i+6,same:sol[i]===sol[i+6]})}
+    let givens=new Map([...Array(36).keys()].map(i=>[i,sol[i]]));
+    let edges=shuffle(rng,allE.slice()).slice(0,8+ri(rng,6));
+    // removal order: givens first then edges, shuffled within
+    const items=shuffle(rng,[...givens.keys()].map(i=>({t:'g',i}))).concat(shuffle(rng,edges.map(e=>({t:'e',e}))));
+    for(const it of items){
+      if(it.t==='g'){const v=givens.get(it.i);givens.delete(it.i);if(!balanceLogic(givens,edges).solved)givens.set(it.i,v)}
+      else{const ne=edges.filter(e=>e!==it.e);if(balanceLogic(givens,ne).solved)edges=ne}
+    }
+    if(givens.size<3||givens.size>10||edges.length<4||edges.length>13)continue;
+    const L=balanceLogic(givens,edges);
+    if(L.passes<4)continue;
+    return{sol,givens:[...givens],edges,passes:L.passes};
+  }
+  return null;
+}
+
+// ===== THREAD (hamiltonian path through numbered checkpoints) =====
+function hamPath(rng,n){
+  let path=[];for(let r=0;r<n;r++)for(let c=0;c<n;c++)path.push(r*n+(r%2?n-1-c:c));
+  const nb=i=>{const r=i/n|0,c=i%n,o=[];if(r>0)o.push(i-n);if(r<n-1)o.push(i+n);if(c>0)o.push(i-1);if(c<n-1)o.push(i+1);return o};
+  const pos=new Array(n*n);
+  for(let it=0;it<n*n*60;it++){
+    if(rng()<0.5)path.reverse();
+    path.forEach((v,k)=>pos[v]=k);
+    const L=path.length-1,end=path[L];const ns=nb(end).filter(x=>x!==path[L-1]);
+    const x=ns[ri(rng,ns.length)];const i=pos[x];
+    // reverse path[i+1..L]
+    const seg=path.slice(i+1).reverse();path=path.slice(0,i+1).concat(seg);
+  }
+  return path;
+}
+function threadSolve(n,nums,walls,limit,nodeCap){
+  // nums: Map cell->k (1..K); walls: Set of "a,b" with a<b
+  const N=n*n,K=Math.max(...nums.values());
+  const numAt=new Array(N).fill(0);for(const[c,k]of nums)numAt[c]=k;
+  const start=[...nums].find(([c,k])=>k===1)[0];
+  const adj=[...Array(N)].map((_,i)=>{const r=i/n|0,c=i%n,o=[];const add=j=>{const key=i<j?i+','+j:j+','+i;if(!walls.has(key))o.push(j)};if(r>0)add(i-n);if(r<n-1)add(i+n);if(c>0)add(i-1);if(c<n-1)add(i+1);return o});
+  const vis=new Uint8Array(N);let sols=0,nodes=0,aborted=false;const path=[start];vis[start]=1;let found=null;
+  const mark=new Int32Array(N);let stamp=0;
+  const feasible=(head,count)=>{
+    // connectivity of unvisited cells + degree check
+    let dead=0;const endCell=[...nums].find(([c,k])=>k===K)[0];
+    let first=-1,un=0;
+    for(let i=0;i<N;i++){if(vis[i])continue;un++;if(first<0)first=i;let d=0;for(const j of adj[i])if(!vis[j]||j===head)d++;
+      if(d===0)return false;if(d===1&&i!==endCell){dead++;if(dead>1)return false}}
+    if(!un)return true;
+    stamp++;const st=[first];mark[first]=stamp;let seen=1;
+    while(st.length){const i=st.pop();for(const j of adj[i])if(!vis[j]&&mark[j]!==stamp){mark[j]=stamp;seen++;st.push(j)}}
+    if(seen!==un)return false;
+    // head must touch the unvisited region
+    return adj[head].some(j=>!vis[j]);
+  };
+  const go=(head,count,next)=>{
+    if(++nodes>nodeCap){aborted=true;return true}
+    if(count===N){if(next>K){sols++;if(!found)found=path.slice();return sols>=limit}return false}
+    if(!feasible(head,count))return false;
+    for(const j of adj[head]){if(vis[j])continue;const k=numAt[j];if(k&&k!==next)continue;
+      if(k===K&&count+1!==N)continue;
+      vis[j]=1;path.push(j);if(go(j,count+1,k?next+1:next))return true;path.pop();vis[j]=0}
+    return false;
+  };
+  go(start,1,2);
+  return{sols,aborted,path:found};
+}
+function genThread(rng,n){
+  for(let attempt=0;attempt<60;attempt++){
+    const path=hamPath(rng,n),L=path.length;
+    const idx=new Map(path.map((c,k)=>[c,k]));
+    // walls: some non-path adjacencies
+    const nonPath=[];for(let i=0;i<n*n;i++){const r=i/n|0,c=i%n;for(const j of[c<n-1?i+1:-1,r<n-1?i+n:-1]){if(j<0)continue;if(Math.abs(idx.get(i)-idx.get(j))!==1)nonPath.push(i+','+j)}}
+    const nw=rng()<0.3?0:3+ri(rng,8);
+    const walls=new Set(shuffle(rng,nonPath).slice(0,nw));
+    // initial dense checkpoints
+    let keep=[0];for(let k=2;k<L-1;k+=2)keep.push(k);keep.push(L-1);
+    const mk=ks=>new Map(ks.map((k,j)=>[path[k],j+1]));
+    let r=threadSolve(n,mk(keep),walls,2,200000);
+    if(r.sols!==1||r.aborted)continue;
+    const minK=Math.round(n*n/5.5);
+    const order=shuffle(rng,keep.slice(1,-1));
+    for(const k of order){if(keep.length<=minK)break;const t=keep.filter(x=>x!==k);
+      const s=threadSolve(n,mk(t),walls,2,60000);if(s.sols===1&&!s.aborted)keep=t}
+    const nums=mk(keep);
+    return{n,path,nums:[...nums],walls:[...walls],K:keep.length};
+  }
+  return null;
+}
+//{makeRng,genStars,genBalance,genThread,starsCount,balanceLogic,threadSolve,starsLogic};
+// ===== GLOW (one lantern per row/col; stones count touching lanterns) =====
+function glowNbrs(N,i){const r=i/N|0,c=i%N,o=[];for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if(!dr&&!dc)continue;const a=r+dr,b=c+dc;if(a>=0&&b>=0&&a<N&&b<N)o.push(a*N+b)}return o}
+function glowCount(N,stones,limit){
+  const isS=new Uint8Array(N*N);for(const[i]of stones)isS[i]=1;
+  const cnt=new Map(stones.map(([i])=>[i,0]));const K=new Map(stones);
+  const NB=[...Array(N*N)].map((_,i)=>glowNbrs(N,i).filter(j=>isS[j]));
+  const colU=new Array(N).fill(false);let sols=0;const p=[];
+  const rowStones=[...Array(N)].map((_,r)=>stones.filter(([i])=>(i/N|0)===r).map(x=>x[0]));
+  const go=r=>{
+    if(r===N){for(const s of rowStones[N-1])if(cnt.get(s)!==K.get(s))return false;sols++;return sols>=limit}
+    for(let c=0;c<N;c++){const i=r*N+c;if(colU[c]||isS[i])continue;
+      let ok=true;for(const s of NB[i]){cnt.set(s,cnt.get(s)+1);if(cnt.get(s)>K.get(s))ok=false}
+      if(ok&&r>0)for(const s of rowStones[r-1])if(cnt.get(s)!==K.get(s)){ok=false;break}
+      if(ok){colU[c]=true;p[r]=c;if(go(r+1)){for(const s of NB[i])cnt.set(s,cnt.get(s)-1);return true}colU[c]=false}
+      for(const s of NB[i])cnt.set(s,cnt.get(s)-1)}
+    return false};
+  go(0);return sols;
+}
+function glowLogic(N,stones){
+  const S=new Int8Array(N*N);for(const[i]of stones)S[i]=-2; // -2 stone
+  const units=[];for(let r=0;r<N;r++)units.push([...Array(N).keys()].map(c=>r*N+c));for(let c=0;c<N;c++)units.push([...Array(N).keys()].map(r=>r*N+c));
+  const SN=stones.map(([i,k])=>({k,nb:glowNbrs(N,i).filter(j=>S[j]!==-2)}));
+  const basic=st=>{ // returns false on contradiction
+    for(let g=0;g<200;g++){let prog=false;
+      for(const u of units){const L=u.filter(i=>st[i]===1).length;const U=u.filter(i=>st[i]===0);
+        if(L>1)return false;if(L===1){for(const i of U){st[i]=-1;prog=true}}else{if(!U.length)return false;if(U.length===1){st[U[0]]=1;prog=true}}}
+      for(const s of SN){const L=s.nb.filter(i=>st[i]===1).length,U=s.nb.filter(i=>st[i]===0);
+        if(L>s.k||L+U.length<s.k)return false;if(L===s.k&&U.length){U.forEach(i=>st[i]=-1);prog=true}else if(L+U.length===s.k&&U.length){U.forEach(i=>st[i]=1);prog=true}}
+      if(!prog)return true}
+    return true};
+  let trials=0;
+  for(let g=0;g<100;g++){
+    if(!basic(S))return{solved:false};
+    if(S.every(v=>v!==0))break;
+    let prog=false;
+    for(let i=0;i<N*N;i++){if(S[i]!==0)continue;const t=Int8Array.from(S);t[i]=1;if(!basic(t)){S[i]=-1;trials++;prog=true;break}}
+    if(!prog)break;
+  }
+  const solved=S.filter(v=>v===1).length===N&&!S.some(v=>v===0);
+  return{solved,trials};
+}
+function genGlow(rng,N){
+  for(let attempt=0;attempt<200;attempt++){
+    const perm=shuffle(rng,[...Array(N).keys()]);const lan=new Set(perm.map((c,r)=>r*N+c));
+    const cnt=i=>glowNbrs(N,i).filter(j=>lan.has(j)).length;
+    let stones=[];for(let i=0;i<N*N;i++)if(!lan.has(i)&&rng()<0.45)stones.push([i,0]);
+    const fix=st=>st.map(([i])=>[i,glowNbrs(N,i).filter(j=>lan.has(j)).length]);
+    stones=fix(stones);
+    if(!glowLogic(N,stones).solved)continue;
+    for(const s of shuffle(rng,stones.slice())){const t=stones.filter(x=>x!==s);const ft=fix(t);if(glowLogic(N,ft).solved)stones=ft}
+    stones=fix(stones);
+    const L=glowLogic(N,stones);
+    if(L.trials<3)continue;
+    if(glowCount(N,stones,2)!==1)continue; // sanity
+    return{N,stones,sol:perm,trials:L.trials};
+  }
+  return null;
+}
+
+const WORDS={"a":"abideabortaboutaboveabuseacornactedactoracuteadaptaddedadmitadoptadultafteragainagentagingagonyagreeaheadaidedaimedalarmalbumalertaliasalienalignalikealiveallowalonealongaloudalphaalteramazeamberamendamongampleamuseangelangerangleangryannoyapartappleapplyareasarenaarguearisearmedarosearrayarrowashesasideaskedassetatlasatomsaudioavoidawaitawakeawardawareawfulaxiombacksbadgebadlybakedbakesbanalbandsbanksbarksbasedbasesbasicbasisbatchbathsbeachbeansbeardbearsbeastbeatsbeersbeganbeginbegunbeingbellsbelowbenchbendsbiblebigotbillsbindsbirdsbirthbitesblackbladeblameblankblastblessblindblinkblissblockbloodblownblowsbluesblurbboardboatsbogusboilsbombsbonesbonusbooksboostbootsboredboresborneboundboxesbrainbrakebrandbrassbravebreadbreakbreedbrickbriefbringbroadbrokebrownbrushbucksbuildbuiltbulbsbunchburnsburntburstbusesbuyerbytescablecakescallscampscardscaredcarescarrycasedcasescastscatchcatercauseceasecellschainchairchalkchaoschapscharmcharschartchasechatscheapcheatcheckcheekcheerchesschestchewschiefchildchipschoirchopschordchosechuckchunkcidercircacitedcitescivilclaimclashclasscleanclearclickcliffclimbclipsclockclonecloseclothcloudclubscluescoachcoastcoatscodedcodescoinscoloncolorcomescomiccommacookscoolscopedcopescostscoughcouldcountcourtcovercraftcrampcrashcrasscrawlcrazycreamcreedcreepcriedcriescrimecrispcropscrosscrowdcrowncrudecruelcrushcubiccuredcurescurlycurrycursecurvecyclecynicdailydamnsdancedareddaresdateddatesdatumdealsdealtdeathdebugdecaydeedsdeemsdeitydelaydeltadensedepthdeterdevildialsdiarydigitdineddinerdinesdirtydiscodiscsditchdittodiveddivesdodgedogmadoingdoomsdoorsdosesdoubtdozendraftdragsdraindramadrankdrawndrawsdreaddreamdressdrieddriesdriftdrilldrinkdripsdrivedropsdrovedrowndrugsdrumsducksdummydumpsdustydyingeagereagleearlyearnseartheateneateredgeseditseightelecteliteembedemptyendedenemyenjoyenterentryequalequiperaseerroressayethicevenseventeveryevilsexactexamsexistexitsextrafacedfacesfactsfailsfaintfairyfaithfallsfalsefancyfarcefatalfaultfavorfearsfeedsfeelsfencefetchfeverfewerfiberfieldfifthfiftyfightfiledfilesfillsfilmsfinalfindsfinedfinerfinesfiredfiresfirmsfirstfiverfixedfixesfizzyflagsflameflashflawsfleetfleshfliedfliesflipsfloatfloodfloorflourflownflowsfluidflushflutefocusfoldsfolksfontsfoodsfoolsforceformsforthfortyforumfoundframefrankfraudfreakfreedfreesfreshfriedfriesfrogsfrontfrownfrozefruitfudgefullyfumesfundsfunnyfurryfussyfuzzygainsgamesgatesgearsgenesgenreghostgiantgiftsgirlsgivengivesglassgleanglorygloveglowsgnomegoalsgoinggoodsgoodygrabsgracegradegraingrandgrantgraphgraspgrassgravegreatgreedgreengriefgrindgripsgroangrossgroupgrowngrowsguardguessguestguideguilthabithackshairshairyhallshaltshalvehandshandyhangshappyhardyharshhastyhatedhateshavocheadsheardhearsheartheatsheavyheelshellohelpshencehidedhideshillshintshiredhireshobbyholdsholeshomeshoneyhonorhookshopedhopeshordehorsehostshotelhourshousehumanhumorhuntshurryhurtsiconsidealideasidiomidiotimageimplyinaneincurindexinferinnerinputinterirateironyissueitemsjeansjellyjoinsjointjokedjokesjollyjudgejuicejumpskeepskeyedkickskindskingskneesknifeknockknownknowslabellaborlackslagerlandslargelaserlastslaterlaughlayerleachleadsleanslearnleastleavelegallemonlendslevellibelliftslightlikedlikeslimbslimitlinedlineslinkslistsliterlivedliverlivesloadsloanslobbylocallockslodgelogiclooksloopslooselordslorryloseslousylovedloverloveslowerloyalluckylumpslunchlungslurkslyinglyricmagicmailsmainsmaizemajormakermakesmalesmaniamarchmarksmarrymatchmaybemayormealsmeansmeantmediameetsmendsmenusmercymergemeritmerrymessymetalmetermetromightmilesmimicmindsminedminesminorminusmistsmixedmixesmoansmodelmodesmoneymonthmoonsmoralmoronmotormottomountmousemouthmovedmovesmoviemucksmummymusicmythsnailsnaivenakednamednamesnastyneedsnervenestsnevernewernewlynicernicksnightnoblenodesnoisenoisynorthnosesnotednotesnounsnovelnurseobeysoccuroceanoddlyofferoftenolderomitsonionopensoperaoptedopticorbitorderorganotheroughtouterowingownedownerozonepackspagedpagespainspaintpairspanelpanicpantspaperparksparsepartspartypastepatchpathspausepayedpeacepeakspedalpeerspencependspennypettyphasephonephotopianopickspiecepilespillspilotpinchpintspipespitchpizzaplaceplainplaneplansplantplateplaysplotsplugspoemspoetspointpolarpollsportsposedposespostspoundpourspowerprayspresspriceprideprimeprintpriorprizeproneproofproseproudprovepullspulsepumpspunchpuntspupilpurgeputtsqueenqueryquestqueuequickquietquitequitsquotaquoterabidracedracesracksradarradioraidsrailsrainsraiserangeranksrantsrapidrarerratedratesratioravedravesrazorreachreactreadsreadyrealmreferreignrelaxrelayrendsrenewreplyresetrestsreuserhymeridesrightrigidringsrisenrisesrisksriskyrivalriverroadsrobotrocksrolesrollsromanroomsrootsroughroundrouteroutsroyalruinsruledrulerrulesrumorruralrustysackssadlysafersailssaintsalessaucesavedsavesscalescansscarescarfscenescopescorescrapsealsseatssectsseeksseemssellssendssenseservesevensexesshadeshakeshakyshallshameshapesharesharpshedssheepsheersheetshelfshellshiftshineshinyshipsshirtshockshoesshoneshookshootshopsshortshotsshoutshoveshownshowsshutssidedsidessightsigmasignssillysincesingssinkssitessixthsixtysizedsizesskillskipsskirtskullslangslashsleepsleptsliceslideslipsslopeslotsslowssmallsmartsmashsmellsmilesmithsmokesnacksnailsneaksniffsobersockssolarsolessolidsolvesongssorrysortssoulssoundsouthspacesparespeakspeedspellspendspentspiesspikespillspitespitssplitspoilspokespoofspoolsportspotsspoutspraysquadstackstaffstagestairstakestalestallstampstandstarestarkstarsstartstatestaysstealsteamsteelsteepsteerstemsstepsstickstiffstillstirsstockstolestonestoodstopsstorestormstorystrawstraystripstuckstudystuffstunsstuntstylesugarsuingsuitesuitssunnysuperswampswapsswearsweatsweepsweetsweptswimsswingswordsworesworntabletackstailstakentakertakestalestalkstankstapestaskstastetaxesteachteamstearsteethtellstempttendstensetenthtermsterseteststextsthankthefttheirthemetherethesethickthiefthingthinkthirdthosethousthreethrewthrowthumbtigertighttilestimedtimertimestiredtirestitletoasttodaytokentonestoolstoothtopictotaltouchtoughtowertownstracetracktradetrailtraintrapstrashtreadtreattreestrendtrialtribetricktriedtriestripstrooptrucktrulytrunktrusttruthtubestunedtunesturnstutortwicetwinstwisttyingtypedtypesuncleunderundidunifyunionuniteunitsunityunsetuntilupperupseturbanurgedurgesusageusersusingusualuttervaguevalidvaluevalvevendsvenueverbsversevicarvideoviewsvinylvirusvisitvitalvocalvoicevotedvotervotesvouchvowelwadedwadeswageswaitswakedwakeswalkswallswantswarmswarnswarpswastewatchwaterwavedwaveswearswearyweeksweighweirdwhalewheelwherewhichwhilewhitewholewhoopwhosewiderwidthwillswindswineswingswipedwipeswiredwireswiserwitchwittywiveswokenwomanwomenwoodswordsworksworldwormsworryworseworstworthwouldwoundwrapswrathwreckwristwritewrongwroteyardsyearsyieldyoungyoursyouthzeroszones","v":"abackabaftabaseabashabateabbeyabbotabeamabetsabhorabideablerabodeabortaboutaboveabuseabutsabuzzabyssachedachesachooacidsacingacmesacornacresacridactedactoracuteadageadaptaddedadderaddleadeptadieuadmanadmenadmitadobeadoptadoreadornadultadzesaegisaerieaffixafireafootafoulafteragainagapeagateagaveagentagileagingaglowagonyagreeaheadaidedaidesailedaimedairedaislealarmalbumalderalertalgaealiasalibialienalignalikealiveallayalleyallotallowalloyaloesaloftalohaalonealongaloofaloudalphaaltaralteraltosalumsamassamazeamberambleamendamigoaminoamissamityamongamourampleamplyamuseangelangerangleangryangstanimeanionaniseankhsankleannexannoyannulanodeanonsantedantesanticantisanvilaortaapaceapartaphidapingappleapplyapronapsesapteraptlyaquasarborarcedardorareasarenaargonargotargueariasarisearmedarmoraromaarosearrayarrowarsonartsyascotashedashenashesasideaskedaskewaspenaspicassayassetasterastiratlasatollatomsatoneatriaattaratticaudioauditaugeraughtaugurauntsauralaurasautosavailavastaversavertavianavoidavowsawaitawakeawardawareawashawfulawingawokeaxialaxingaxiomaxlesaxonsazurebaaedbabelbabesbacksbaconbadgebadlybagelbaggybailsbaitsbaizebakedbakerbakesbaldsbaledbalesbalksbalkybalmsbalmybalsabanalbandsbandybanesbangsbanjobanksbannsbarbsbardsbaredbarerbaresbarfsbargebarksbarnsbaronbasalbasedbaserbasesbasicbasilbasinbasisbasksbassobastebatchbatedbatesbathebathsbatikbatonbattybawdybawlsbayedbayoubeachbeadsbeadybeaksbeamsbeansbeardbearsbeastbeatsbeausbebopbecksbeechbeefsbeefybeepsbeersbeetsbefitbefogbeganbegatbegetbeginbegotbegunbeigebeingbelaybelchbeliebellebellsbellybelowbeltsbenchbendsbentsberetbergsbermsberryberthberylbesetbesombesotbestsbetasbevelbiblebicepbiddybidesbidetbiersbightbigotbikedbikerbikesbilgebilksbillsbillybimbobindsbingebingobipedbirchbirdsbirthbisonbitesblabsblackbladeblameblandblankblareblastblazebleakbleatbleedbleepblendblessblimpblindblingblinkblipsblissblitzbloatblobsblockblocsblogsblondbloodbloomblotsblownblowsbluedbluerbluesbluffbluntblurbblursblurtblushboardboarsboastboatsbobbybodedbodesbogeyboggybogiebogusboilsbolasbolesbollsboltsbombsbondsbonedbonesbongobonnybonusboobybooedbooksboomsboonsboorsboostboothbootsbootyboozyboraxboredborerboresborneboronbosombossybotchboughboundboutsbowedbowelbowerbowlsboxedboxerboxesbozosbracebractbradsbragsbraidbrainbrakebrandbrashbrassbratsbravebravobrawlbrawnbraysbreadbreakbreedbrewsbribebrickbridebriefbrierbrigsbrimsbrinebringbrinkbrinybriskbroadbroilbrokebroodbrookbroombrothbrownbrowsbruinbruntbrushbrutebucksbuddybudgebuffsbuggybuglebuildbuiltbulbsbulgebulgybulksbulkybullsbullybumpsbumpybunchbungsbunksbunnybuntsbuoysburgsburkaburlyburnsburntburpsburroburrsburstbusbybusedbusesbushybustsbutchbuttebuttsbuxombuyerbylawbytesbywaycabalcabbycabincablecacaocachecacticadetcadgecadrecagedcagescageycairncakedcakescalkscallscalmscalvecalyxcamelcameocampscampycanalcandycanedcanescannycanoecanoncantocantscapedcapercapescaponcaratcarbscardscaredcarescaretcargocarolcaromcarpicarpscarrycartscarvecasedcasescaskscastecastscatchcatercattycaulkcausecavedcavescavilcawedceasecedarcededcedescellocellscentschafechaffchainchairchalkchampchantchaoschapscharmcharschartcharychasechasmchatscheapcheatcheckcheekcheepcheerchefschesschestchewschewychickchidechiefchildchilichillchimechimpchinachinochinschipschirpchitschivechockchoirchokechompchopschordchorechosechowschuckchugschumpchumschunkchurlchurnchutecidercigarciliacinchcircacitedcitescivetciviccivilclackclaimclampclamsclangclankclansclapsclashclaspclassclawscleanclearcleatclefscleftclerkclewsclickcliffclimbclimeclingclinkclipscloakclockclodsclogsclompcloneclopscloseclothclotscloudcloutcloveclowncloysclubscluckcluedcluesclumpclungclunkcoachcoalscoastcoatscobracoccicockycocoacodascodedcodescodexcoedscoifscoilscoinscokedcokescolascoldscoliccoloncolorcoltscomascombocombscomercomescometcomfycomiccommaconchcondoconescongaconicconkscooedcookscoolscoonscoopscootscopedcopescopracopsecoralcordscoredcorescorkscormscornscornycorpscostscotescouchcoughcouldcountcoupecoupscourtcovencovercovescovetcoveycowedcowercowlscoyercoylycozencrabscraftcragscrampcramscranecrankcrapecrapscrashcrasscratecravecrawlcrawscrazecrazycreakcreamcredocreedcreekcreelcreepcrepecreptcresscrestcrewscribscrickcriedcriercriescrimecrimpcrispcroakcrockcronecronycrookcrooncropscrosscroupcrowdcrowncrowscrudecruelcruetcrumbcrushcrustcryptcubedcubescubiccubitcuffscuingcullscultscumincupidcurbscurdscuredcurercurescuriecuriocurlscurlycurrycursecurvecurvycushycuspscutercutupcyclecyniccystsczarsdachadaddydaffydailydairydaisydalesdallydamesdamnsdampsdancedandydareddaresdarnsdartsdateddatesdatumdaubsdauntdavitdawnsdazeddazesdealsdealtdeansdearsdeathdebardebitdebtsdebugdebutdecafdecaldecaydecksdecordecoydecrydeedsdeemsdeepsdeferdeicedeifydeigndeismdeitydelaydelisdellsdeltadelvedemondemosdemurdenimdensedentsdepotdepthderbydesksdeterdetoxdeucedevildhotidialsdiarydiceddicesdiceydictadietsdigitdikeddikesdillsdillydimerdimesdimlydineddinerdinesdingodingsdingydinkydiodedirerdirgedirksdirtydiscodiscsdisksditchdittodittydivandivasdiveddiverdivesdivotdivvydizzydocksdodgedodosdoersdoffsdoggydogiedogmadoilydoingdoleddolesdollsdollydoltsdomeddomesdonordoomsdoorsdopeddopesdopeydorksdorkydormsdoseddosesdoteddotesdottydoubtdoughdousedovesdowdydoweldownsdownydowrydowsedoyendozeddozendozesdrabsdraftdragsdraindrakedramadramsdrankdrapedrawldrawndrawsdraysdreaddreamdregsdressdrieddrierdriesdriftdrilldrinkdripsdrivedrolldronedrooldroopdropsdrossdrovedrowndrubsdrugsdruiddrumsdryaddryerdrylyducalducatduchyducksductsdudeddudesduelsduetsdukesdullsdullydummydumpsdumpyduncedunesdungsdunksdunnodupeddupesduskydustsdustyduvetdwarfdweebdwelldweltdyersdyingeagereagleearlsearlyearnseartheasedeaseleaseseateneatereavesebbedebonyedemaedgededgeredgesedictedifyeditseerieeggedegreteidereightejectekingelateelbowelderelectelegyelfinelideeliteelopeeludeelvesemailembedemberemceeemendemeryemirsemitsemojiemoteemptyenactendedendowendueenemyenjoyennuiensueenterentryenvoyepicsepochepoxyequalequiperaseerodeerrederroreruptessayesteretherethicethoseurosevadeevenseventeveryevictevilsevokeewersexactexaltexamsexcelexecsexertexileexistexitsexpelexposextolextraexudeexultfablefacedfacesfacetfactsfadedfadesfailsfaintfairsfairyfaithfakedfakerfakesfakirfallsfalsefamedfancyfangsfarcefaredfaresfarmsfartsfastsfatalfatedfatesfattyfaultfaunafaunsfavorfawnsfaxedfaxesfazedfazesfearsfeastfeatsfecalfeedsfeelsfeignfeintfellsfelonfeltsfemurfencefendsferalfernsferryfestsfetalfetchfetedfetidfetusfeudsfeverfewerfiatsfiberfichefiefsfieldfiendfieryfifesfifthfiftyfightfilchfiledfilesfiletfillsfillyfilmsfilmyfilthfinalfinchfindsfinedfinerfinesfinisfinksfinnyfiredfiresfirmsfirstfirthfishyfistsfitlyfiverfivesfixedfixerfixesfizzyfjordflackflagsflailflairflakeflakyflameflankflapsflareflashflaskflatsflawsflaysfleasfleckfleesfleetfleshflickfliedflierfliesflingflintflipsflirtflitsfloatflockfloesflogsfloodfloorflopsfloraflossflourfloutflownflowsflubsfluesflufffluidflukeflukyflumeflungflunkflushfluteflybyfoalsfoamsfoamyfocalfocusfoggyfoilsfoistfoldsfoliofolksfollyfontsfoodsfoolsfootsforayforcefordsforesforgeforgoforksformsforteforthfortsfortyforumfoulsfoundfountfoursfowlsfoxedfoxesfoyerfrackfrailframefrancfrankfratsfraudfraysfreakfreedfreerfreesfreshfretsfriarfriedfriesfrillfriskfrizzfrockfrogsfrondfrontfrostfrothfrownfrozefruitfrumpfryerfudgefuelsfuguefullsfullyfumedfumesfundsfungifunksfunkyfunnyfurlsfurorfurryfurzefusedfusesfussyfustyfutonfuzzygabbygablegaffegaffsgailygainsgaitsgalasgalesgallsgamedgamergamesgamingammagamutgangsgapedgapesgarbsgasesgaspsgassygatedgatesgaudygaugegauntgauzegauzygavelgawksgawkygayergazedgazergazesgearsgeckogeeksgeekygeesegeldsgelidgenesgeniegeniigenregentsgenusgeodegermsgetupghostghoulgiantgibedgibesgiddygiftsgildsgillsgiltsgimmegimpygirdsgirlsgirthgirtsgivengivesgizmogladegladsglandglareglassglazegleamgleanglensglideglintglitzgloatglobeglobsgloomgloryglossgloveglowsgluedgluesglueyglutsglyphgnarlgnashgnatsgnawsgnomegoadsgoalsgoatsgodlygofergoinggoldsgolfsgollygonergongsgonnagoodsgoodygooeygoofsgoofygoonsgoosegoredgoresgorgegorsegottagougegourdgoutygownsgrabsgracegradegradsgraftgrailgraingramsgrandgrantgrapegraphgraspgrassgrategravegravygraysgrazegreatgrebegreedgreengreetgridsgriefgrillgrimegrimygrindgrinsgripegripsgristgritsgroangroingroomgropegrossgroupgroutgrovegrowlgrowngrowsgrubsgruelgruffgruntguanoguardguavaguessguestguideguildguileguiltguisegulaggulchgulfsgullsgullygulpsgumbogummygunnyguppygurusgushygustogustsgustygutsyguyedgypsygyroshabithackshaftshaikuhailshairshairyhakeshaledhalerhaleshallshalonhaloshaltshalvehandshandyhangshankshappyhardyharedharemharesharksharmsharpsharpyharryharshhartshaspshastehastyhatchhatedhaterhateshaulshaunthavenhaveshavochawedhawkshayedhazedhazelhazesheadsheadyhealsheapsheardhearsheartheathheatsheaveheavyhedgeheedsheelsheftsheftyheirsheisthelixhellohelmshelothelpshencehennaherbsherdsheronhertzhewedhewerhexedhexeshickshidedhideshighshikedhikerhikeshillshillyhiltshindshingehintshippohippyhiredhireshitchhivedhiveshoardhoaryhobbyhoboshockshoganhoisthokeyhokumholdsholedholeshollyhomedhomerhomeshomeyhonedhoneshoneyhonkshonorhoochhoodshooeyhoofshookshookyhoopshootshopedhopeshordehornshorsehosedhoseshostshotelhotlyhoundhourshousehovelhoverhowdyhowlshubbyhuffshuffyhugerhulashulkshullshumanhumidhumorhumpshumushunchhunkshuntshurlshurryhurtshuskshuskyhussyhutchhydrahyenahyinghymenhymnshypedhyperhypeshyposiambsiciericilyicingiconsidealideasidiomidiotidledidleridlesidolsidylliglooimageimamsimbueimpelimplyinaneinaptinboxincurindexineptinertinferinfixingotinkedinlayinletinnerinputinsetinterinureiotasirateirkedironsironyislesisletissueitchyitemsiviesivoryjabotjacksjadedjadesjailsjambsjapanjapedjapesjauntjawedjazzyjeansjeepsjeersjellsjellyjerksjerkyjestsjettyjeweljibedjibesjiffyjihadjiltsjimmyjinnijivedjivesjocksjohnsjoinsjointjoistjokedjokerjokesjollyjoltsjoulejoustjowlsjoyedjudgejuicejuicyjulepjumbojumpsjumpyjuncojunksjuntajurorkapokkaputkaratkarmakayakkazookebabkeelskeenskeepsketchkeyedkhakikhanskickskickykiddokilnskiloskiltskindakindskingskinkskioskkitedkiteskittykiwisklutzknackknavekneadkneedkneelkneesknellkneltknifeknitsknockknollknotsknownknowskoalakookskookykronekudoskudzulabellaborlacedlaceslacksladedladenladesladlelagerlairslaitylakeslamaslambslamedlamerlameslampslancelandslaneslankylapellapselarchlardslargelargolarkslarvalaserlassolastslatchlaterlatexlathelathslattelaudslaughlawnslaxerlaxlylayerlazedlazesleachleadsleafsleafyleaksleakyleansleapslearnleaseleashleastleaveledgeleechleeksleersleeryleftsleftylegalleggylegitlemmalemmelemonlemurlendsleperletupleveelevelleverliarslibellicitlicksliegeliensliferliftslightlikedlikenlikerlikeslilacliltslimbolimbslimedlimeslimitlimnslimoslimpslinedlinenlinerlineslingolinkslionslipidlislelispslistsliterlithelivedlivenliverliveslividllamallanoloadsloafsloamyloansloathlobbylobedlobeslocallockslocuslodeslodgeloftsloftylogeslogicloginlogonlogosloinslollslonerlongslooksloomsloonsloonyloopsloopylooselootslopedlopeslordslorryloserloseslottolotuslouselousyloutslovedloverloveslowedlowerlowlyloyalluauslubedlubeslucidlucksluckylucrelullslumpslumpylunarlunchlungelungslupuslurchluredluresluridlurkslustslustyluteslyinglymphlyreslyricmacawmacedmacesmachomacromadammadlymagicmagmamaidsmailsmaimsmainsmaizemajormakermakesmalesmallsmaltsmamasmambomammamanesmangamangemangomangymaniamanicmanlymannamanormansemaplemarchmaresmariamarksmarrymarshmartsmasksmasonmastsmatchmatedmatesmattematzomaulsmauvemavenmaxedmaxesmaximmaybemayormazesmealsmealymeansmeantmeatsmeatymeccamedalmediamedicmeetsmeldsmelonmeltsmemesmemosmendsmenusmeowsmercymeresmergemeritmerrymesasmessymetalmetedmetermetesmetromewedmewlsmiddymidgemidstmiensmiffsmightmikedmikesmilchmilermilesmilfsmilksmilkymillsmimedmimesmimicmincemindsminedminerminesminimminisminksminormintsmintyminusmiredmiresmirthmisdomisermistsmistymitermitesmittsmixedmixermixesmoansmoatsmochamocksmodalmodelmodemmodesmogulmoiremoistmolarmoldsmoldymolesmollsmoltsmommymoneymonksmonthmoochmoodsmoodymooedmoonsmoorsmoosemootsmopedmopesmoralmoraymoresmornsmoronmoseymossymotelmotesmothsmotifmotormottomoundmountmournmousemousymouthmovedmovermovesmoviemowedmowermucksmuckymucusmuddymuffsmuftimuggymulchmulesmullsmultimummymumpsmunchmuralmurksmurkymusedmusesmushymusicmuskymussymustsmustymutedmutermutesmuttsmynasmyrrhmythsnabobnachonacrenadirnaiadnailsnaivenakednamednamesnannynapesnappynarcsnasalnastynatalnattynavalnavelnavesnearsneathnecksneedsneedyneighnerdsnerdynervenervynestsnevernewelnewernewlynewsynewtsnexusnicernichenicksnieceniftynightnimbininesninjaninnyninthnippyniternixednixesnoblenoblynodalnoddynodesnoelsnoisenoisynomadnoncenooksnoosenormsnorthnosednosesnotchnotednotesnounsnovaenovasnovelnowaynudernudgenukednukesnullsnumbsnursenuttynylonnymphoakenoakumoaredoasesoasisoatenoathsobeseobeysobitsoboesoccuroceanocheroctaloctetodderoddlyodiumodorsoffaloffedofferoftenogledoglesogresoiledoinksokaysokrasoldenolderoldieoliveomegaomensomitsoniononsetoozedoozesopalsopensoperaopineopiumoptedopticoralsorateorbitorderorganosierotherotteroughtounceoustsoutdooutedouteroutgoovalsovaryovensoversovertovoidovuleowingowletownedowneroxbowoxideozonepacedpacespackspactspaddypadrepaeanpaganpagedpagerpagespailspainspaintpairspaledpalerpalespallspalmspalmypalsypandapanelpanespangspanicpansypantspapalpapaspaperparchparedparesparkaparksparryparsepartspartypashapastapastepastspastypatchpatespathspatiopatsypattypausepavedpavespawedpawlspawnspayedpayeepayerpeacepeachpeakspealspearlpearspecanpeckspedalpeekspeelspeepspeerspeevepekoepeltspenalpencependspennypeonspeonypeppyperchperilperksperkypermspeskypesospestspetalpeterpettypeweephasephialphishphloxphonephonyphotophylapianopickspickypiecepierspietypiggypiingpikedpikerpikespilafpiledpilespillspilotpinchpinedpinespingspinkspintopintspinuppiouspipedpiperpipespipitpiquepitchpithypitonpivotpixelpixiepizzaplaceplaidplainplaitplaneplankplansplantplateplaysplazapleadpleaspleatpliedpliesplodsplopsplotsplowsployspluckplugsplumbplumeplumpplumsplunkplushpoachpockspoemspoesypoetspointpoisepokedpokerpokespokeypolarpoledpolespoliopolkapollspolyppondsponespoochpoohspoolspoopspopespoppapoppyporchporedporesportsposedposerposespositpossepostspottypouchpoundpourspoutspowerpoxesprankprateprawnprayspreenprepspresspreyspricepridepriedpriesprigsprimeprimpprintpriorprismprivyprizeprobeprodsprofspromopromsproneprongproofpropsproseprosyproudproveprowlprowsproxyprudeprunepsalmpshawpsychpuckspudgypuffspuffypukedpukespullspulpspulpypulsepumaspumpspunchpunkspuntspupaepupalpupilpuppypureepurerpurgepurlspurrspursepushyputtsputtypwnedpygmypylonpyrespyxesquackquadsquaffquailquakequalmquarkquartquashquasiquaysqueenquellqueryquestqueuequickquidsquietquillquiltquipsquirequirkquitequitsquoitquotaquotequothrabbirabidracedracerracesracksradarradiiradioradonraftsragasragedragesraidsrailsrainsrainyraiserajahrakedrakesrallyrampsranchrandyrangerangyranksrantsrapidraredrarerraresraspsraspyratedratesratiorattyravedravelravenravesrawerrayonrazedrazesrazorreachreactreadsreadyrealmrealsreamsreapsrearmrearsrebelrebusrebutrecaprecurredidreedsreedyreefsreeksreelsreevereferrefitregalrehabreignreinsrelaxrelayrelicremitrenalrendsrenewrentsreorgrepayrepelreplyreranrerunresetresinrestsretchretryreuserevelrevuerheasrheumrhinorhymericedricesricksriderridesridgeriferriffsrifleriftsrightrigidrigorriledrilesrillsrimedrimesrindsringsrinksrinseriotsripenriperrisenriserrisesrisksriskyritesritzyrivalrivenriverrivetroachroadsroamsroansroarsroastrobedrobesrobinrobotrocksrockyrodeorogerrogueroilsrolesrollsromanrompsroodsroofsrooksroomsroomyroostrootsropedropesrosesrosinrotorrougeroughroundrouserouteroutsrovedroverrovesrowdyrowedrowelrowerroyalrubesrubleruddyruderruffsrugbyruingruinsruledrulerrulesrumbarummyrumorrumpsrunesrungsrunnyruntsrupeeruralrusesrusksrustsrustysabersablesackssadessadlysafersafessagassagersagessahibsailssaintsaithsaladsalessallysalonsalsasaltssaltysalvesalvosambasamessandssandysanersangssappysarissassysataysatedsatessatinsatyrsaucesaucysaunasavedsaversavessavorsavvysawedsaxesscabsscadsscaldscalescalpscalyscampscamsscansscantscarescarfscarsscaryscatsscenescentschwascionscoffscoldsconescoopscootscopescorescornscourscoutscowlscowsscramscrapscripscrodscrubscubascudsscuffscullscumsscurfsealsseamsseamysearsseatssectssedansedgeseedsseedyseeksseemsseepsseerssegueseizesellssemissendssennasensesepalsepiaseptasererserfssergeserumserveservosetupsevenseversewedsewersexedsexesshackshadeshadsshadyshaftshagsshahsshakeshakyshaleshallshaltshameshamsshankshapeshardsharesharksharpshaveshawlsheafshearshedssheensheepsheersheetshelfshellshiedshiesshiftshillshimsshineshinsshinyshipsshireshirkshirrshirtshoalshockshoesshoneshookshoosshootshopsshoreshortshotsshoutshoveshownshowsshowyshredshrewshrubshrugshuckshunsshuntshushshutsshyershylysibylsickssidedsidessidlesiegesievesiftssighssightsigmasignssilkssilkysillssillysilossiltssincesinewsingesingssinkssinussiredsirensiressisalsisessissysitarsitedsitessixessixthsixtysizedsizersizesskateskeetskeinskewsskidsskiedskierskiesskiffskillskimpskimsskinsskipsskirtskitsskulkskullskunkslabsslackslagsslainslakeslamsslangslantslapsslashslateslatsslayssledssleeksleepsleetsleptslewssliceslickslideslierslimeslimsslimyslingslinkslipsslitsslobssloesslogssloopslopeslopssloshslothslotsslowssluedsluesslugsslumpslumsslungslunkslurpslursslushslylysmacksmallsmartsmashsmearsmellsmeltsmilesmirksmitesmithsmocksmokesmokysmotesmutssnacksnafusnagssnailsnakesnakysnapssnaresnarlsneaksneersnidesniffsnipesnipssnitssnobssnoopsnootsnoresnortsnotssnoutsnowssnowysnubssnuffsnugssoakssoapssoapysoarssobersockssodassofassoftysoggysoilssolarsoledsolessolidsolossolvesonarsongssonicsonnysoothsootysoppysorersoressorrysortasortssoughsoulssoundsoupssoupysourssousesouthsowedsowerspacespadespakespamsspankspanssparesparksparsspasmspatespatsspawnspaysspeakspearspeckspecsspeedspellspendspentspewsspicespicyspiedspielspiesspikespikyspillspinespinsspinyspirespitespitssplatsplaysplitspoilspokespoofspookspoolspoonspoorsporesportspotsspoutspratsprayspreesprigspudsspumespurnspursspurtsquabsquadsquatsquawsquidstabsstackstaffstagestagsstaidstainstairstakestalestalkstallstampstandstankstaphstarestarkstarsstartstashstatestatsstavestayssteadsteakstealsteamsteedsteelsteepsteersteinstemsstentstepssternstewsstickstiesstiffstilestillstiltstingstinkstintstirsstoatstockstoicstokestolestompstonestonystoodstoolstoopstopsstorestorkstormstorystoutstovestowsstrapstrawstraystrepstrewstripstropstrumstrutstubsstuckstudsstudystuffstumpstungstunkstunsstuntstylestylisuavesuckssudsysuedesugarsuingsuitesuitssulkssulkysullysumacsumpssunnysunupsupersurersurfssurgesurlysushiswabsswagsswainswamiswampswankswansswapsswardswarmswashswathswatsswaysswearsweatsweepsweetswellsweptswiftswigsswillswimsswineswingswipeswirlswishswoonswoopswordsworeswornswungsylphsyncssynodsyruptabbytabletabootacittackstackytacostaffytailstainttakentakertakestalestalkstallytalontamedtamertamestampstangotangstangytankstansytapedtapertapestapirtardytaredtarestarostarottarpstarrytartstasertaskstastetastytattytaunttaupetawnytaxedtaxestaxisteachteakstealsteamstearstearyteaseteatstechsteemsteensteenyteethtelextellstempotempstempttendstenettenontenortensetenthtentstepeetepidtermsternsterryterseteststestytextsthankthawstheesthefttheirthemetherethesethetathickthiefthighthinethingthinkthinsthirdthongthornthosethousthreethrewthrobthroethrowthrumthudsthugsthumbthumpthymetiaratibiatickstidaltidedtidestierstiffstigertighttildetiledtilestillstiltstimedtimertimestimidtinestingetingstinnytintstipsytiredtirestitantithetitletizzytoadstoadytoasttodaytoddytogastoilstokedtokentokestollstombstomestonaltonedtonertonestongstonictonnetoolstoothtootstopaztopictoquetorchtorsotortetortstorustotaltotedtotemtotestouchtoughtourstoutstowedtoweltowertownstoxictoxintoyedtracetracktracttradetrailtraintraittramptramstrapstrashtrawltraystreadtreattreedtreestrekstrendtresstriadtrialtribetricetricktriedtriestriketrilltrimstriostripetripstritetrolltromptrooptropetrothtrotstrouttroystrucetrucktruedtruertruestrulytrumptrunktrusstrusttruthtrysttubastubbytubedtubertubestuckstuftstuliptulletumidtummytumortunastunedtunertunestunictunnyturdsturfsturnstuskstutortutustuxestwaintwangtweaktweedtweettwerktwerptwicetwigstwilltwinetwinstwirltwisttwitstyingtykestypedtypestypostyrosudderulcerulnaeultraumbelumberumiakumpedunbaruncleuncutunderundidundueunfitunifyunionuniteunitsunityunmanunpinunsayunsetuntieuntilunwedunzipupenduppedupperupseturbanurgedurgesusageusersusherusingusualusurpusuryuteriutteruvulavaguevalesvaletvalidvalorvaluevalvevampsvanesvapedvapesvapidvaporvasesvastsvaultvauntveepsveersveganveilsveinsveldsvenalvendsvenomventsvenueverbsvergeversevervevestsvetchvexedvexesvialsviandvibesvicarvicedvicesvideoviewsvigilvigorvilervillavinesvinylviolaviolsviperviralvireovirusvisasvisedvisesvisitvisorvistavitalvivasvividvixenvocalvodkavoguevoicevoidsvoilevolesvoltsvotedvotervotesvouchvowedvowelvyingwackowackswackywadedwaderwadeswadiswaferwaftswagedwagerwageswagonwaifswailswaistwaitswaivewakedwakenwakeswaledwaleswalkswallswaltzwandswanedwaneswanlywannawantswardswareswarmswarnswarpswartswartywaspswastewatchwaterwattswavedwaverwaveswaxedwaxenwaxeswealsweanswearswearyweavewedgeweedsweedyweeksweepsweepyweestweftsweighweirdweirsweldswellswelshweltswenchwendswetlywhackwhalewhamswharfwhatswhealwheatwheelwhelkwhelpwhenswherewhetswhichwhiffwhilewhimswhinewhinywhipswhirlwhirswhiskwhistwhitewhitswholewhoopwhorlwhosewickswidenwiderwidowwidthwieldwightwikiswildswiledwileswillswiltswimpswimpywincewinchwindswindywinedwineswingswinkswinoswipedwiperwipeswiredwireswiserwiseswispswispywitchwittywiveswokenwolfswomanwombswomenwoodswoodywooedwooerwoofswoozywordswordyworksworldwormswormyworryworseworstworthwouldwoundwovenwowedwrackwrapswrathwreakwreckwrenswrestwringwristwritewritswrongwrotewrothwrungwryerwrylyxenonxylemyachtyahooyanksyardsyarnsyawedyawlsyawnsyeahsyearnyearsyeastyellsyelpsyesesyieldyodelyogisyokedyokelyokesyolksyoungyoursyouthyowlsyuccayuckyyummyzebrazebuszeroszestszilchzincszingszippyzonalzonedzoneszooms"};
+// ===== TUMBLE (rearrange tiles within columns so every row is a word) =====
+let TW=null;
+function tumbleWords(){if(TW)return TW;const sp=s=>s.match(/.{5}/g);const a=sp(WORDS.a),v=sp(WORDS.v);
+  const vs=new Set(v);const byFirst={};for(const w of v)(byFirst[w[0]]=byFirst[w[0]]||[]).push(w);TW={a,vs,byFirst};return TW}
+function tumbleCount(firsts,cols,limit){ // cols: array of 5 multisets (arrays) for positions 1..4 (index 0 unused)
+  const {byFirst}=tumbleWords();const R=firsts.length;
+  const cnt=[];for(let j=1;j<5;j++){const m={};for(const ch of cols[j])m[ch]=(m[ch]||0)+1;cnt[j]=m}
+  let sols=0;const found=[];
+  const go=r=>{if(r===R){sols++;return sols>=limit}
+    for(const w of byFirst[firsts[r]]||[]){let ok=true,j=1;for(;j<5;j++){if(!cnt[j][w[j]]){ok=false;break}cnt[j][w[j]]--}
+      if(ok){found[r]=w;if(go(r+1)){for(let k=1;k<5;k++)cnt[k][w[k]]++;return true}}
+      for(let k=1;k<j;k++)cnt[k][w[k]]++}
+    return false};
+  go(0);return sols;
+}
+function genTumble(rng,R){
+  const {a,vs}=tumbleWords();
+  for(let attempt=0;attempt<4000;attempt++){
+    const rows=[];const used=new Set();
+    for(let k=0;k<R*20&&rows.length<R;k++){const w=a[Math.floor(rng()*a.length)];if(used.has(w[0]))continue;
+      if(new Set(w).size<4)continue; used.add(w[0]);rows.push(w)}
+    if(rows.length<R)continue;
+    const firsts=rows.map(w=>w[0]);const cols=[null];for(let j=1;j<5;j++)cols.push(rows.map(w=>w[j]));
+    if(tumbleCount(firsts,cols,2)!==1)continue;
+    // scramble each column; keep only a few tiles in place, no row a word
+    let grid;for(let t=0;t<200;t++){
+      grid=rows.map(w=>[w[0]]);let inPlace=0;
+      for(let j=1;j<5;j++){const c=shuffle(rng,cols[j].slice());c.forEach((ch,r)=>{grid[r][j]=ch;if(ch===rows[r][j])inPlace++})}
+      if(inPlace<=3&&grid.every(g=>!vs.has(g.join(''))))break}
+    return{R,rows:rows.slice(),start:grid.map(g=>g.join('')),sol:null};
+  }
+  return null;
+}
+
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date();const TODAY=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+const dayNum=Math.floor(new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime()/864e5);
+$('date').textContent=now.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const fmt=s=>{s=Math.floor(s);return Math.floor(s/60)+':'+pad(s%60)};
+
+const STAR='<svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5 1.4-7.1-5.3-5 7.2-.9z" fill="#1d1f24" stroke="#1d1f24" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const STARBAD=STAR.replace(/#1d1f24/g,'#e0383e');
+const SYM=['<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ff8a3d" stroke="#c85a14" stroke-width="1.6"/><circle cx="8.5" cy="8.5" r="2.6" fill="#ffffff66"/></svg>',
+ '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" transform="rotate(45 12 12)" fill="#3d7cff" stroke="#1f4fc2" stroke-width="1.6"/></svg>'];
+const REGC=['#f4a7a3','#a8d4f5','#fbd97a','#a9dfb4','#cdb8f0','#ffc28f','#9edfd8','#f2b0dc','#d6e38c','#b9c4dd','#e8c9a0'];
+
+const GAMES={
+ stars:{name:'Stars',rules:'<ul><li>Place exactly one star in every row, every column and every colored region.</li><li>Stars may not touch each other, not even diagonally.</li><li>Tap once for ✕ (a note), twice for a star, three times to clear. Drag across squares to mark many ✕ at once.</li></ul>'},
+ halves:{name:'Halves',rules:'<ul><li>Fill every square with a circle or a diamond.</li><li>No more than 2 of the same symbol next to each other, across or down.</li><li>Every row and column has 3 of each.</li><li><b>=</b> between two squares means they are the same; <b>×</b> means they are opposite.</li><li>Tap to cycle: circle, diamond, empty. Each puzzle has one answer and needs no guessing.</li></ul>'},
+ glow:{name:'Glow',rules:'<ul><li>Place exactly one lantern in every row and every column.</li><li>Each numbered stone shows how many lanterns touch it, including diagonally.</li><li>Lanterns can\'t go on stones, but lanterns may touch each other.</li><li>Tap once for ✕, twice for a lantern, three times to clear. Drag to mark many ✕. A stone turns green when its count is met.</li></ul>'},
+ tumble:{name:'Tumble',rules:'<ul><li>Every row should spell a five-letter word.</li><li>Tiles can only move up and down within their own column. The first column is locked in place.</li><li>Tap a tile, then tap another tile in the same column to swap them (or drag one onto the other).</li><li>A row turns green when it spells a word. There is exactly one way to make every row a word.</li></ul>'},
+ trail:{name:'Trail',rules:'<ul><li>Draw one path that starts at 1 and visits the numbers in order.</li><li>The path must fill every square, and it ends on the last number.</li><li>The path can\'t cross the thick walls.</li><li>Drag to draw. Drag back, or tap a square on the path, to rewind.</li></ul>'}
+};
+const ORDER=['stars','halves','trail','glow','tumble'];
+let cur=store.get('trio:cur')||'stars',mode='daily';
+const S={};window.__trio=S; // per game: {seed,mode,puz,st,hist,el,done,hints,shown}
+
+function seedFor(g,m){return m==='daily'?'trio|'+TODAY+'|'+g:(store.get('trio:pseed:'+g)||newPSeed(g))}
+function newPSeed(g){const s='p|'+Math.random().toString(36).slice(2);store.set('trio:pseed:'+g,s);store.set('trio:psave:'+g,null);return s}
+function build(g,seed){
+  const rng=makeRng(seed);
+  if(g==='stars'){const N=[7,8,8,9,9,10,10][Math.floor(rng()*7)];return genStars(rng,N)}
+  if(g==='halves')return genBalance(rng);
+  if(g==='tumble')return genTumble(rng,[5,5,6][Math.floor(rng()*3)]);
+  if(g==='glow'){const N=[7,8,8][Math.floor(rng()*3)];return genGlow(rng,N)}
+  const n=[6,7,7,7][Math.floor(rng()*4)];return genThread(rng,n);
+}
+function initState(g,p){
+  if(g==='tumble')return p.start.slice();
+  if(g==='stars'||g==='glow')return new Array(p.N*p.N).fill(0);
+  if(g==='halves'){const a=new Array(36).fill(-1);for(const[i,v]of p.givens)a[i]=v;return a}
+  return[p.nums.find(x=>x[1]===1)[0]];
+}
+function saveKey(g,m){return m==='daily'?'trio:save:'+TODAY+':'+g:'trio:psave:'+g}
+function persist(){const o=S[cur];if(!o)return;store.set(saveKey(cur,o.mode),{seed:o.seed,st:o.st,el:o.el,done:o.done,hints:o.hints})}
+
+function load(g,m,fresh){
+  const seed=fresh?newPSeed(g):seedFor(g,m);
+  const sv=store.get(saveKey(g,m));
+  if(g===cur&&m===mode)$('wrap').innerHTML='<div class="gen">Building puzzle…</div>';
+  setTimeout(()=>{
+    const p=build(g,seed);
+    const o={seed,mode:m,puz:p,st:initState(g,p),hist:[],el:0,done:false,hints:0};
+    if(sv&&sv.seed===seed){o.st=sv.st;o.el=sv.el||0;o.done=!!sv.done;o.hints=sv.hints||0}
+    S[g]=o;if(g===cur&&m===mode)show();
+  },30);
+}
+function show(){
+  const o=S[cur];if(!o||o.mode!==mode){load(cur,mode);return}
+  $('rulesBody').innerHTML=GAMES[cur].rules;
+  const p=o.puz;
+  $('sub').textContent=cur==='stars'?`${p.N}×${p.N} · one star per row, column & color`:cur==='halves'?'6×6 · 3 of each per row & column':cur==='glow'?`${p.N}×${p.N} · one lantern per row & column`:cur==='tumble'?`${p.R} words · swap tiles within each column`:`${p.n}×${p.n} · ${p.K} checkpoints`;
+  render();renderTabs();renderStats();tick();
+}
+function renderTabs(){
+  $('tabs').innerHTML=ORDER.map(g=>{const d=store.get('trio:save:'+TODAY+':'+g);return`<button role="tab" data-g="${g}" aria-selected="${g===cur}">${GAMES[g].name}<small>${d&&d.done?'<span class="ck">✓ </span>'+fmt(d.el):'Today'}</small></button>`}).join('');
+}
+function renderStats(){
+  const s=store.get('trio:stats:'+cur)||{};
+  $('stats').innerHTML=`<div><b>${s.streak||0}</b>streak</div><div><b>${s.played||0}</b>solved</div><div><b>${s.best!=null?fmt(s.best):'–'}</b>best</div>`;
+}
+
+// ===== timer =====
+let last=performance.now();
+function tick(){const o=S[cur];$('tt').textContent=fmt(o?o.el:0)}
+setInterval(()=>{const t=performance.now(),dt=(t-last)/1000;last=t;const o=S[cur];
+  if(o&&o.mode===mode&&!o.done&&!document.hidden&&!$('win').classList.contains('on')){o.el+=dt;tick();if(Math.floor(o.el)%5===0)persist()}},250);
+document.addEventListener('visibilitychange',()=>{last=performance.now();persist()});
+
+function push(){const o=S[cur];o.hist.push(JSON.stringify(o.st));if(o.hist.length>500)o.hist.shift()}
+function changed(){const o=S[cur];persist();render();if(!o.done&&isWin()){o.done=true;persist();win()}}
+
+// ===== STARS =====
+function starsBad(p,st){
+  const N=p.N,bad=new Set(),badCell=new Set();const stars=[];st.forEach((v,i)=>v===2&&stars.push(i));
+  const grp=(key)=>{const m=new Map();for(const i of stars){const k=key(i);if(!m.has(k))m.set(k,[]);m.get(k).push(i)}
+    for(const[k,a]of m)if(a.length>1){a.forEach(i=>bad.add(i));for(let i=0;i<N*N;i++)if(key(i)===k)badCell.add(i)}};
+  grp(i=>'r'+(i/N|0));grp(i=>'c'+i%N);grp(i=>'g'+p.reg[i]);
+  for(const a of stars)for(const b of stars)if(a<b){const dr=Math.abs((a/N|0)-(b/N|0)),dc=Math.abs(a%N-b%N);if(dr<=1&&dc<=1){bad.add(a);bad.add(b)}}
+  return{bad,badCell,count:stars.length};
+}
+function renderStars(){
+  const o=S.stars,p=o.puz,N=p.N;const{bad,badCell}=starsBad(p,o.st);
+  let h='';for(let i=0;i<N*N;i++){const r=i/N|0,c=i%N,g=p.reg[i];
+    const bt=r===0?0:(p.reg[i-N]!==g?2.5:.5),bl=c===0?0:(p.reg[i-1]!==g?2.5:.5);
+    const v=o.st[i];
+    h+=`<div class="cell${badCell.has(i)?' bad':''}" style="background-color:${REGC[g%REGC.length]};border-top-width:${bt}px;border-left-width:${bl}px">${v===2?(bad.has(i)?STARBAD:STAR):v===1?'<span class="x">✕</span>':''}</div>`}
+  return{h,cols:N};
+}
+// ===== GLOW =====
+const LANT='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#ffd23f55"/><circle cx="12" cy="12" r="7.5" fill="#ffc21a" stroke="#c98a00" stroke-width="1.6"/><circle cx="9.6" cy="9.4" r="2.2" fill="#fff8"/></svg>';
+const LANTBAD=LANT.replace('#ffc21a','#e0383e').replace('#c98a00','#8c1a1e');
+function glowState(p,st){
+  const N=p.N,bad=new Set(),badCell=new Set(),sst=new Map();const L=[];st.forEach((v,i)=>v===2&&L.push(i));
+  for(const key of[i=>'r'+(i/N|0),i=>'c'+i%N]){const m=new Map();for(const i of L){const k=key(i);m.set(k,(m.get(k)||[]).concat(i))}
+    for(const[k,a]of m)if(a.length>1){a.forEach(i=>bad.add(i));for(let i=0;i<N*N;i++)if(key(i)===k)badCell.add(i)}}
+  const Ls=new Set(L);
+  for(const[i,k]of p.stones){const nb=glowNbrs(N,i);const c=nb.filter(j=>Ls.has(j)).length;const open=nb.filter(j=>st[j]===0&&!p.stoneSet.has(j)).length;
+    sst.set(i,c>k||c+open<k?'bad':c===k?'ok':'');if(c>k)nb.forEach(j=>Ls.has(j)&&bad.add(j))}
+  return{bad,badCell,sst,count:L.length};
+}
+function renderGlow(){
+  const o=S.glow,p=o.puz,N=p.N;if(!p.stoneSet)p.stoneSet=new Set(p.stones.map(x=>x[0]));const K=new Map(p.stones);
+  const{bad,badCell,sst}=glowState(p,o.st);
+  let h='';for(let i=0;i<N*N;i++){const r=i/N|0,c=i%N,v=o.st[i];
+    const b=`border-top-width:${r?1:0}px;border-left-width:${c?1:0}px;border-color:light-dark(#2b3a5a,#2b3a5a)`;
+    if(K.has(i)){const s=sst.get(i);h+=`<div class="cell" style="${b};background:#0f1a30"><div style="width:76%;height:76%;border-radius:22%;display:grid;place-items:center;background:${s==='ok'?'#2e9e6a':s==='bad'?'#e0383e':'#3a4a6e'};color:#fff;font-weight:900;font-size:clamp(15px,4.6vw,24px);pointer-events:none">${K.get(i)}</div></div>`;continue}
+    h+=`<div class="cell${badCell.has(i)?' bad':''}" style="${b};background:${v===2?'#1d2c4f':'#14213d'}">${v===2?(bad.has(i)?LANTBAD:LANT):v===1?'<span class="x" style="color:#8fa0c8">✕</span>':''}</div>`}
+  return{h,cols:N,dark:true};
+}
+
+// ===== TUMBLE =====
+let tSel=-1;
+function renderTumble(){
+  const o=S.tumble,p=o.puz,R=p.R;const {vs}=tumbleWords();let h='';
+  for(let r=0;r<R;r++){const ok=vs.has(o.st[r]);for(let j=0;j<5;j++){const i=r*5+j,sel=i===tSel;
+    h+=`<div class="cell" style="padding:5%"><div style="width:100%;height:100%;border-radius:12px;display:grid;place-items:center;font-weight:900;font-size:clamp(22px,7.4vw,36px);text-transform:uppercase;pointer-events:none;transition:transform .1s;
+    background:${ok?'#2e9e6a':j===0?'light-dark(#3a4256,#4a5268)':sel?'#ff6b4a':'light-dark(#fff,#2a303b)'};color:${ok||j===0||sel?'#fff':'var(--ink)'};box-shadow:0 3px 0 ${ok?'#1f7049':j===0?'#20263a':sel?'#c74a2e':'light-dark(#d6d1c7,#15181f)'};${sel?'transform:translateY(-3px)':''}">${o.st[r][j]}</div></div>`}}
+  return{h,cols:5,rows:R,plain:true};
+}
+function tumbleSwap(a,b){const o=S.tumble;const ra=a/5|0,rb=b/5|0,j=a%5;const A=o.st[ra].split(''),B=o.st[rb].split('');const t=A[j];A[j]=B[j];B[j]=t;o.st[ra]=A.join('');o.st[rb]=B.join('')}
+
+// ===== HALVES =====
+function halvesBad(p,st){
+  const bad=new Set(),badE=new Set();
+  for(let k=0;k<6;k++){for(const line of[[0,1,2,3,4,5].map(c=>k*6+c),[0,1,2,3,4,5].map(r=>r*6+k)]){
+    for(const v of[0,1]){const cnt=line.filter(i=>st[i]===v).length;if(cnt>3)line.forEach(i=>st[i]===v&&bad.add(i))}
+    for(let j=0;j<4;j++){const a=st[line[j]];if(a>=0&&a===st[line[j+1]]&&a===st[line[j+2]]){bad.add(line[j]);bad.add(line[j+1]);bad.add(line[j+2])}}}}
+  p.edges.forEach((e,k)=>{const a=st[e.a],b=st[e.b];if(a>=0&&b>=0&&(a===b)!==e.same){badE.add(k);bad.add(e.a);bad.add(e.b)}});
+  return{bad,badE};
+}
+function renderHalves(){
+  const o=S.halves,p=o.puz;const giv=new Set(p.givens.map(x=>x[0]));const{bad,badE}=halvesBad(p,o.st);
+  let h='';for(let i=0;i<36;i++){const r=i/6|0,c=i%6,v=o.st[i];
+    h+=`<div class="cell${bad.has(i)?' bad':''}" style="background:${giv.has(i)?'light-dark(#e4e1da,#2a2f38)':'var(--card)'};border-top-width:${r?1:0}px;border-left-width:${c?1:0}px;border-color:light-dark(#cfcac0,#3a404b)">${v>=0?SYM[v]:''}</div>`}
+  p.edges.forEach((e,k)=>{const r=e.a/6|0,c=e.a%6,hz=e.b===e.a+1;const x=(c+(hz?1:.5))/6*100,y=(r+(hz?.5:1))/6*100;
+    h+=`<div style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);width:9%;height:9%;max-width:28px;max-height:28px;border-radius:50%;display:grid;place-items:center;background:${badE.has(k)?'var(--bad)':'var(--card)'};color:${badE.has(k)?'#fff':'var(--ink)'};font-weight:900;font-size:clamp(13px,4vw,19px);line-height:1;pointer-events:none;border:1.5px solid light-dark(#cfcac0,#3a404b)">${e.same?'=':'×'}</div>`});
+  return{h,cols:6};
+}
+// ===== TRAIL =====
+const TCOL='#ff6b4a';
+function renderTrail(){
+  const o=S.trail,p=o.puz,n=p.n;const W=new Set(p.walls);const num=new Map(p.nums);const on=new Set(o.st);
+  let h='';for(let i=0;i<n*n;i++){const r=i/n|0,c=i%n;
+    const bt=r===0?0:(W.has((i-n)+','+i)?5:1),bl=c===0?0:(W.has((i-1)+','+i)?5:1);
+    h+=`<div class="cell" style="background:${on.has(i)?'light-dark(#ffe2d9,#4a2a24)':'var(--card)'};border-top-width:${bt}px;border-left-width:${bl}px;border-color:${''}light-dark(#d8d3ca,#3a404b)" data-w="${bt>1?'t':''}${bl>1?'l':''}"></div>`}
+  // path svg + numbers
+  const pts=o.st.map(i=>`${i%n+.5},${(i/n|0)+.5}`).join(' ');
+  let svg=`<svg viewBox="0 0 ${n} ${n}" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">`;
+  for(const w of p.walls){const[a,b]=w.split(',').map(Number);const ar=a/n|0,ac=a%n;
+    if(b===a+1)svg+=`<line x1="${ac+1}" y1="${ar}" x2="${ac+1}" y2="${ar+1}" stroke="var(--ink)" stroke-width=".11" stroke-linecap="round"/>`;
+    else svg+=`<line x1="${ac}" y1="${ar+1}" x2="${ac+1}" y2="${ar+1}" stroke="var(--ink)" stroke-width=".11" stroke-linecap="round"/>`}
+  if(o.st.length>1)svg+=`<polyline points="${pts}" fill="none" stroke="${TCOL}" stroke-width=".3" stroke-opacity=".9" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const head=o.st[o.st.length-1];
+  for(const[c,k]of p.nums){const x=c%n+.5,y=(c/n|0)+.5;const hit=on.has(c);
+    svg+=`<circle cx="${x}" cy="${y}" r=".3" fill="${hit?TCOL:'#1d1f24'}"/><text x="${x}" y="${y}" dy=".12" text-anchor="middle" font-size=".32" font-weight="900" font-family="Nunito,sans-serif" fill="#fff">${k}</text>`}
+  if(!num.has(head))svg+=`<circle cx="${head%n+.5}" cy="${(head/n|0)+.5}" r=".2" fill="${TCOL}" stroke="#fff" stroke-width=".06"/>`;
+  svg+='</svg>';
+  return{h:h.replace(/data-w="[^"]*"/g,'').replace(/border-color:light-dark\(#d8d3ca,#3a404b\)/g,'border-color:light-dark(#e3dfd7,#343a44)')+svg,cols:n};
+}
+function trailCanStep(p,path,j){
+  const n=p.n,head=path[path.length-1];const dr=Math.abs((head/n|0)-(j/n|0)),dc=Math.abs(head%n-j%n);if(dr+dc!==1)return false;
+  if(path.includes(j))return false;const key=head<j?head+','+j:j+','+head;if(p.walls.includes(key))return false;
+  const num=new Map(p.nums);const k=num.get(j);if(k){let got=0;for(const c of path)if(num.has(c))got=Math.max(got,num.get(c));if(k!==got+1)return false;
+    if(k===p.K&&path.length+1!==n*n)return false}
+  return true;
+}
+
+function render(){
+  const o=S[cur];const r=cur==='stars'?renderStars():cur==='halves'?renderHalves():cur==='glow'?renderGlow():cur==='tumble'?renderTumble():renderTrail();
+  const rows=r.rows||r.cols;$('wrap').style.aspectRatio=r.cols+'/'+rows;
+  $('wrap').innerHTML=`<div class="board" id="board" style="grid-template-columns:repeat(${r.cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))${r.plain?';border:0;background:none;overflow:visible':''}">${r.h}</div>`;
+}
+function isWin(){
+  const o=S[cur],p=o.puz;
+  if(cur==='stars'){const b=starsBad(p,o.st);return b.count===p.N&&b.bad.size===0}
+  if(cur==='tumble'){const {vs}=tumbleWords();return o.st.every(w=>vs.has(w))}
+  if(cur==='glow'){const b=glowState(p,o.st);return b.count===p.N&&b.bad.size===0&&[...b.sst.values()].every(s=>s==='ok')}
+  if(cur==='halves'){if(o.st.some(v=>v<0))return false;const b=halvesBad(p,o.st);return b.bad.size===0}
+  const n=p.n;return o.st.length===n*n&&o.st[o.st.length-1]===p.nums.find(x=>x[1]===p.K)[0];
+}
+function win(){
+  const o=S[cur];render();
+  if(o.mode==='daily'){const s=store.get('trio:stats:'+cur)||{};
+    if(s.last!==TODAY){s.streak=(s.lastDay===dayNum-1?(s.streak||0):0)+1;s.played=(s.played||0)+1;s.last=TODAY;s.lastDay=dayNum;if(!o.hints&&(s.best==null||o.el<s.best))s.best=Math.floor(o.el);store.set('trio:stats:'+cur,s)}}
+  $('wt').textContent=GAMES[cur].name+' solved!';$('wtime').textContent=fmt(o.el);
+  const s=store.get('trio:stats:'+cur)||{};
+  $('wmsg').textContent=(o.mode==='daily'?`Streak: ${s.streak||1} day${(s.streak||1)>1?'s':''}`:'Practice puzzle')+(o.hints?` · ${o.hints} hint${o.hints>1?'s':''}`:'');
+  const left=ORDER.filter(g=>{const d=store.get('trio:save:'+TODAY+':'+g);return!(d&&d.done)});
+  $('wnext').textContent=left.length?'Next: '+GAMES[left[0]].name:'Practice more';
+  setTimeout(()=>$('win').classList.add('on'),350);renderTabs();renderStats();if(o.mode==='daily')recordResult();
+}
+
+// ===== input =====
+let drag=null;
+function cellAt(e){const b=$('board');if(!b)return-1;const R=b.getBoundingClientRect();const n=cur==='tumble'?5:cur==='stars'||cur==='glow'?S[cur].puz.N:cur==='halves'?6:S.trail.puz.n;
+  const m=cur==='tumble'?S.tumble.puz.R:n;
+  const c=Math.floor((e.clientX-R.left)/R.width*n),r=Math.floor((e.clientY-R.top)/R.height*m);if(r<0||c<0||r>=m||c>=n)return-1;return r*n+c}
+$('wrap').addEventListener('pointerdown',e=>{
+  const o=S[cur];if(!o||o.done)return;const i=cellAt(e);if(i<0)return;e.preventDefault();
+  try{$('wrap').setPointerCapture(e.pointerId)}catch(_){}
+  push();drag={start:i,lastCell:i,moved:false,snap:o.hist[o.hist.length-1]};
+  if(cur==='trail'){const k=o.st.indexOf(i);if(k>=0){o.st=o.st.slice(0,k+1)}else trailExtend(i);render()}
+});
+function trailExtend(i){const o=S.trail,p=o.puz,n=p.n;const head=o.st[o.st.length-1];
+  if(i===head)return;
+  const k=o.st.indexOf(i);if(k>=0){o.st=o.st.slice(0,k+1);return}
+  // walk straight line if skipped cells in same row/col
+  const hr=head/n|0,hc=head%n,r=i/n|0,c=i%n;
+  if(hr===r||hc===c){const step=hr===r?(c>hc?1:-1):(r>hr?n:-n);let x=head;while(x!==i){const nx=x+step;if(!trailCanStep(p,o.st,nx))break;o.st.push(nx);x=nx}}
+  else if(Math.abs(hr-r)===1&&Math.abs(hc-c)===1){ // diagonal skip: try both elbows
+    for(const m of[hr*n+c,r*n+hc]){if(trailCanStep(p,o.st,m)&&trailCanStep(p,o.st.concat(m),i)){o.st.push(m,i);break}}}
+}
+$('wrap').addEventListener('pointermove',e=>{
+  if(!drag)return;const o=S[cur];const i=cellAt(e);if(i<0||i===drag.lastCell)return;drag.lastCell=i;drag.moved=true;
+  if(cur==='stars'||cur==='glow'){const st=cur==='glow'?o.puz.stoneSet:null;const ok=j=>!st||!st.has(j);
+    if(o.st[drag.start]===0&&ok(drag.start))o.st[drag.start]=1;if(o.st[i]===0&&ok(i)&&(o.st[drag.start]===1||!ok(drag.start)))o.st[i]=1;render()}
+  else if(cur==='trail'){trailExtend(i);render()}
+});
+const endDrag=e=>{
+  if(!drag)return;const o=S[cur];
+  if(cur==='stars'&&!drag.moved){o.st[drag.start]=(o.st[drag.start]+1)%3}
+  if(cur==='tumble'){const a=drag.start,b=drag.moved?drag.lastCell:a;
+    if(drag.moved){if(a%5===b%5&&a!==b&&a%5!==0){tumbleSwap(a,b);tSel=-1}}
+    else if(a%5!==0){if(tSel>=0&&tSel!==a&&tSel%5===a%5){tumbleSwap(tSel,a);tSel=-1}else tSel=tSel===a?-1:a}}
+  if(cur==='glow'&&!drag.moved&&!o.puz.stoneSet.has(drag.start)){o.st[drag.start]=(o.st[drag.start]+1)%3}
+  if(cur==='halves'&&!drag.moved){const giv=new Set(o.puz.givens.map(x=>x[0]));if(!giv.has(drag.start)){const v=o.st[drag.start];o.st[drag.start]=v===-1?0:v===0?1:-1}}
+  if(JSON.stringify(o.st)===drag.snap)o.hist.pop();
+  drag=null;changed();
+};
+$('wrap').addEventListener('pointerup',endDrag);$('wrap').addEventListener('pointercancel',endDrag);
+
+$('undo').onclick=()=>{const o=S[cur];if(!o||o.done||!o.hist.length)return;o.st=JSON.parse(o.hist.pop());changed()};
+$('clear').onclick=()=>{const o=S[cur];if(!o||o.done)return;tSel=-1;push();o.st=initState(cur,o.puz);changed()};
+$('hint').onclick=()=>{const o=S[cur];if(!o||o.done)return;const p=o.puz;push();o.hints++;
+  if(cur==='tumble'){tSel=-1;outer:for(let r=0;r<p.R;r++)for(let j=1;j<5;j++){if(o.st[r][j]===p.rows[r][j])continue;
+      for(let r2=0;r2<p.R;r2++)if(r2!==r&&o.st[r2][j]===p.rows[r][j]&&o.st[r2][j]!==p.rows[r2][j]){tumbleSwap(r*5+j,r2*5+j);break outer}
+      for(let r2=0;r2<p.R;r2++)if(r2!==r&&o.st[r2][j]===p.rows[r][j]){tumbleSwap(r*5+j,r2*5+j);break outer}}}
+  else if(cur==='stars'||cur==='glow'){const N=p.N,sol=new Set(p.sol.map((c,r)=>r*N+c));
+    const wrong=o.st.findIndex((v,i)=>v===2&&!sol.has(i));
+    if(wrong>=0)o.st[wrong]=0;else{const miss=[...sol].find(i=>o.st[i]!==2);o.st[miss]=2}}
+  else if(cur==='halves'){const wrong=o.st.findIndex((v,i)=>v>=0&&v!==p.sol[i]);
+    if(wrong>=0)o.st[wrong]=-1;else{const e=[];o.st.forEach((v,i)=>v<0&&e.push(i));const i=e[Math.floor(Math.random()*e.length)];o.st[i]=p.sol[i]}}
+  else{let k=0;while(k<o.st.length&&o.st[k]===p.path[k])k++;o.st=p.path.slice(0,Math.max(k,1));
+    const num=new Map(p.nums);let j=o.st.length;do{o.st.push(p.path[j]);j++}while(j<p.path.length&&!num.has(p.path[j-1])&&j-o.st.length<1e9&&o.st.length-k<4)}
+  changed()};
+$('newp').onclick=()=>{mode='practice';syncMode();load(cur,'practice',true)};
+$('mode').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;syncMode();persist();show()};
+function syncMode(){[...$('mode').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode))}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;persist();cur=b.dataset.g;store.set('trio:cur',cur);mode='daily';syncMode();show()};
+$('wclose').onclick=()=>$('win').classList.remove('on');
+$('wnext').onclick=()=>{$('win').classList.remove('on');const left=ORDER.filter(g=>{const d=store.get('trio:save:'+TODAY+':'+g);return!(d&&d.done)});
+  if(left.length){cur=left[0];mode='daily'}else{mode='practice';syncMode();load(cur,'practice',true);return}syncMode();show()};
+// ===== family scoreboard (Supabase) =====
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MONTH=TODAY.slice(0,7);
+const PMONTH=(()=>{const d=new Date(now.getFullYear(),now.getMonth()-1,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)})();
+const SHORT={stars:'Stars',halves:'Halves',trail:'Trail',glow:'Glow',tumble:'Tumble'};
+const CFG=window.DAILY_FIVE||{};
+let SB=null;try{if(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase)SB=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:false}})}catch(e){}
+let ME=store.get('trio:pid');if(!ME){ME=(crypto.randomUUID?crypto.randomUUID():'p'+Math.random().toString(36).slice(2)+Date.now().toString(36));store.set('trio:pid',ME)}
+let rowsCache=[],sending=Promise.resolve();
+const sbMsg=t=>{$('sbBody').textContent=t};
+const myName=()=>store.get('trio:name')||'';
+function localResults(){const out=[];try{for(let k=0;k<localStorage.length;k++){const key=localStorage.key(k);const m=/^trio:save:(\d{4}-\d{2}-\d{2}):(\w+)$/.exec(key||'');if(!m||m[1]<PMONTH)continue;const v=store.get(key);if(v&&v.done)out.push({player_id:ME,player_name:myName(),date:m[1],game:m[2],secs:Math.floor(v.el||0),hints:v.hints||0})}}catch(e){}return out}
+function recordResult(){
+  if(!SB||!myName())return;
+  const have=new Set(rowsCache.filter(r=>r.player_id===ME).map(r=>r.date+'|'+r.game));
+  const rows=localResults().filter(r=>!have.has(r.date+'|'+r.game));if(!rows.length)return;
+  sending=sending.then(()=>SB.from('results').upsert(rows,{onConflict:'player_id,date,game',ignoreDuplicates:true})).then(()=>loadSB()).catch(()=>{});
+}
+async function loadSB(){
+  if(!SB){sbMsg(CFG.supabaseUrl?'The scoreboard could not connect.':'The scoreboard is not set up yet.');return}
+  try{const{data,error}=await SB.from('results').select('player_id,player_name,date,game,secs,hints').gte('date',PMONTH+'-01').limit(5000);
+    if(error)throw error;rowsCache=data||[];renderSB()}catch(e){if(!rowsCache.length)sbMsg("Couldn't load the scoreboard right now.")}
+}
+function renderSB(){
+  const ids=[...new Set(rowsCache.map(r=>r.player_id))];if(!ids.includes(ME))ids.push(ME);
+  const names={};for(const r of rowsCache)names[r.player_id]=r.player_name;
+  const nm=i=>i===ME?(myName()||'You')+' (you)':(names[i]||'Someone');
+  const ent={};for(const r of rowsCache)ent[r.player_id+'|'+r.date+'|'+r.game]={s:r.secs,h:r.hints};
+  const get=(i,d,g)=>ent[i+'|'+d+'|'+g];
+  let t='<table><thead><tr><th>Today</th>'+ORDER.map(g=>`<th>${SHORT[g]}</th>`).join('')+'</tr></thead><tbody>';
+  const best={};for(const g of ORDER){let b=Infinity;for(const i of ids){const r=get(i,TODAY,g);if(r&&r.s<b)b=r.s}best[g]=b}
+  for(const i of ids){t+=`<tr><td>${esc(nm(i))}</td>`+ORDER.map(g=>{const r=get(i,TODAY,g);if(!r)return'<td>–</td>';
+    return`<td class="${r.s===best[g]&&ids.length>1?'best':''}">${fmt(r.s)}${r.h?'<span class="h"> h</span>':''}</td>`}).join('')+'</tr>'}
+  t+='</tbody></table>';
+  const wins={},solved={},streak={};const keys=new Set(rowsCache.filter(r=>r.date.slice(0,7)===MONTH).map(r=>r.date+'|'+r.game));
+  for(const k of keys){const[d,g]=k.split('|');let b=Infinity;const hit=ids.filter(i=>get(i,d,g));if(hit.length<2)continue;for(const i of hit)b=Math.min(b,get(i,d,g).s);hit.forEach(i=>{if(get(i,d,g).s===b)wins[i]=(wins[i]||0)+1})}
+  const ds=x=>x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate());
+  for(const i of ids){const mine=rowsCache.filter(r=>r.player_id===i);solved[i]=mine.filter(r=>r.date.slice(0,7)===MONTH).length;
+    const days=new Set(mine.map(r=>r.date));let d=new Date(now.getFullYear(),now.getMonth(),now.getDate());if(!days.has(ds(d)))d.setDate(d.getDate()-1);let n=0;while(days.has(ds(d))){n++;d.setDate(d.getDate()-1)}streak[i]=n}
+  t+='<table><thead><tr><th>This month</th><th>Fastest</th><th>Solved</th><th>Day streak</th></tr></thead><tbody>'+
+    ids.slice().sort((a,b)=>(wins[b]||0)-(wins[a]||0)).map(i=>`<tr><td>${esc(nm(i))}</td><td>${wins[i]||0}</td><td>${solved[i]}</td><td>${streak[i]}</td></tr>`).join('')+'</tbody></table>';
+  t+=`<p class="note">Playing as <b>${esc(myName()||'?')}</b> · <a href="#" id="rename">change name</a></p>`;
+  $('sbBody').innerHTML=t;const rn=$('rename');if(rn)rn.onclick=ev=>{ev.preventDefault();askName(true)};
+}
+// ===== passcode + name gate =====
+async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.trim().toLowerCase()));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function gate(title,label,type,onOk,cancelable){
+  const g=$('gate');g.classList.add('on');$('gT').textContent=title;$('gL').textContent=label;const inp=$('gI');inp.type=type;inp.value='';$('gE').textContent='';
+  $('gX').style.display=cancelable?'':'none';$('gX').onclick=()=>g.classList.remove('on');
+  setTimeout(()=>inp.focus(),50);
+  $('gF').onsubmit=async ev=>{ev.preventDefault();const r=await onOk(inp.value);if(r===true)g.classList.remove('on');else $('gE').textContent=r||''};
+}
+function askName(cancelable){gate("Who's playing?",'Your name on the family scoreboard','text',v=>{v=v.trim().slice(0,24);if(!v)return'Type a name';store.set('trio:name',v);recordResult();renderSB();return true},cancelable)}
+async function startGate(){
+  if(CFG.passcodeHash&&store.get('trio:ok')!==CFG.passcodeHash){
+    gate('Family only','Enter the family passcode','password',async v=>{if(await sha(v)===CFG.passcodeHash){store.set('trio:ok',CFG.passcodeHash);setTimeout(()=>{if(!myName())askName(false)},60);return true}return'That passcode is not right'},false);
+  }else if(!myName())askName(false);
+}
+startGate();loadSB().then(recordResult);setInterval(()=>{if(!document.hidden)loadSB()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadSB()});
+
+renderTabs();show();
+// prebuild other games' daily puzzles in background
+setTimeout(()=>ORDER.forEach(g=>{if(!S[g])load(g,'daily')}),400);
+}
+</script>
+</body></html>
