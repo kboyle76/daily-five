@@ -756,9 +756,23 @@ let run=null,prac=null,M=null,mode='daily',hist=[],sel=null,act=false,busy=false
 const saveAll=()=>{if(mode==='daily'){run.cur=M;sset(RKEY,run)}else{prac.cur=M;sset(PKEY,prac)}};
 
 // ---------- mission generation ----------
+// Fewest open tiles that would have to be filled to wall the map in two (top/bottom or left/right).
+// Rocks, burrows and ravine all count as wall, and walls that touch at a corner count as joined.
+function lanes(t){
+  const c=i=>t[i]==='.'?1:0;
+  return Math.min(...[0,1].map(dir=>{const id=(a,b)=>dir?a*W+b:b*W+a,D=new Array(W*W).fill(99);for(let b=0;b<W;b++)D[id(0,b)]=c(id(0,b));
+    for(let ch=true;ch;){ch=false;for(let i=0;i<W*W;i++)for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){const x=i%W+dx,y=(i/W|0)+dy;if(!inb(x,y))continue;const v=D[y*W+x]+c(i);if(v<D[i]){D[i]=v;ch=true}}}
+    let m=99;for(let b=0;b<W;b++)m=Math.min(m,D[id(W-1,b)]);return m}));
+}
+function connected(t){
+  const all=t.filter(c=>c==='.').length,q=[t.indexOf('.')],seen=new Set(q);
+  while(q.length){const i=q.pop();for(const[dx,dy]of DIRS){const x=i%W+dx,y=(i/W|0)+dy,j=y*W+x;if(inb(x,y)&&t[j]==='.'&&!seen.has(j)){seen.add(j);q.push(j)}}}
+  return seen.size===all;
+}
 function genMission(seed,no,team){
   const rng=makeRng(seed);const boss=no===6;
-  for(let att=0;att<200;att++){
+  for(let att=0;att<3000;att++){
+    const strict=att<2500; // open maps only; the relaxed tail just guarantees a map always exists
     const t=new Array(W*W).fill('.');const free=()=>{const a=[];t.forEach((v,i)=>v==='.'&&a.push(i));return a};
     // ravine: a short line in the middle band
     if(boss?rng()<.5:true){const hz=rng()<.5,L=3+ri(rng,2);const a=1+ri(rng,W-L-1),b=2+ri(rng,3);for(let k=0;k<L;k++)t[hz?b*W+a+k:(a+k)*W+b]='~'}
@@ -767,6 +781,7 @@ function genMission(seed,no,team){
     const nb=boss?4:no<2?3:4;
     const bcells=pick(free().filter(i=>{const y=i/W|0;return y>=2&&y<=5}),nb);if(bcells.length<nb)continue;
     for(const i of bcells)t[i]='B';
+    if(!connected(t)||strict&&lanes(t)<3)continue;
     const alive=team.filter(c=>c.alive);
     const starts=pick(free().filter(i=>(i/W|0)>=5),alive.length);if(starts.length<alive.length)continue;
     const units=[];let uid=1;
@@ -779,7 +794,7 @@ function genMission(seed,no,team){
     // every chinchilla needs room to move
     const m={no,seed,boss,t,bur:Object.fromEntries(bcells.map(i=>[i,2])),btotal:nb,units,uid,round:1,rounds:boss?5:4,spawns:[],
       kills:0,rk:0,hurt:false,bonus:boss?null:Object.keys(BONUS)[ri(rng,4)],pool,spr:boss?1:(no<5?1:2),phase:'player',log:[],owlDead:false,ended:false};
-    if(units.filter(u=>u.k==='chin').some(u=>reach(m,u).length<3))continue;
+    if(units.filter(u=>u.k==='chin').some(u=>reach(m,u).length<(strict?8:3)))continue;
     planEnemies(m,false);chooseSpawns(m);return m;
   }
 }
