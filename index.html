@@ -932,9 +932,10 @@ function strikePhase(m){
     if(near.length)emit(m,{t:'shock',uid:p.uid,k:p.k,x:a,y:b});
     for(const[d,u]of near)if(m.units.includes(u))push(m,u,d)}
 }
+const wiped=m=>!chins(m).length?'chins':!bStanding(m)?'burrows':null; // losing either one loses the week
 function endRound(m){ // true when the mission is over
   chins(m).forEach(c=>c.coat=false);
-  if(!chins(m).length||m.owlDead||m.round>=m.rounds)return true;
+  if(wiped(m)||m.owlDead||m.round>=m.rounds)return true;
   m.round++;const sp=m.spawns;
   while(sp.length){const s=sp.shift(),x=s.i%W,y=s.i/W|0,o=at(m,x,y);
     if(o){if(o.k==='chin'){emit(m,{t:'noSpawn',x,y,uid:o.uid});hurt(m,o,1,'blocking a predator');m.log.push(`${nm(o)} blocked a ${PRED[s.k].name.toLowerCase()} from arriving`)}continue}
@@ -942,20 +943,20 @@ function endRound(m){ // true when the mission is over
   preds(m).forEach(p=>{p.daze=false;delete p.ord});
   planEnemies(m,true);chooseSpawns(m);
   chins(m).forEach(c=>{c.moved=false;c.acted=false});
-  return!chins(m).length;
+  return!!wiped(m);
 }
 function finishData(m){
   m.ended=true;m.phase='done';
-  const safe=bStanding(m),bonusOk=m.bonus?BONUS[m.bonus].ok(m):false;
-  const score=safe+(bonusOk?1:0)+(m.boss&&m.owlDead?3:0);
+  const lost=wiped(m),safe=bStanding(m),bonusOk=!lost&&m.bonus?BONUS[m.bonus].ok(m):false;
+  const score=safe+(bonusOk?1:0)+(m.boss&&m.owlDead&&!lost?3:0);
   const tm=team();const fallen=[];
   for(const c of tm){if(!c.alive)continue;const u=chins(m).find(u=>u.id===c.id);if(!u){c.alive=false;c.hp=0;fallen.push(c.id)}else c.hp=u.hp}
   for(const c of tm)if(c.alive)c.hp=bonusOk?c.max:Math.min(c.max,c.hp+1);
-  const res={no:m.no,date:mode==='daily'?missionDate(m.no):null,safe,total:m.btotal,bonus:m.bonus,bonusOk,score,fallen,boss:m.boss,owl:m.owlDead};
+  const res={no:m.no,date:mode==='daily'?missionDate(m.no):null,safe,total:m.btotal,bonus:m.bonus,bonusOk,score,fallen,boss:m.boss,owl:m.owlDead,lost};
   if(mode==='daily'){
     run.res.push(res);run.cur=null;
-    if(!tm.some(c=>c.alive))run.over=true;
-    if(m.boss){run.over=true;run.won=m.owlDead}
+    if(lost){run.over=true;run.lost=lost}
+    if(m.boss){run.over=true;run.won=m.owlDead&&!lost}
     else if(!run.over)run.pick={opts:upgradeOpts(run,m.no)};
     sset(RKEY,run);
     sset('trio:save:'+res.date+':chin',{seed:'chin',st:null,el:score,done:true,hints:0});
@@ -1086,6 +1087,7 @@ body.chinOn .wrap{width:100%}
 .chSt li svg{width:26px;height:26px}.chSt li>i{font-style:normal;font-weight:900;font-size:13px;line-height:20px;width:20px;border-radius:10px;text-align:center;background:#b3171e;color:#fff}
 .chSt li.now{outline:3px solid var(--acc)}.chSt li.off>i{background:#6b6f78}.chSt li.off{opacity:.7}
 .chSt li.bad span{color:light-dark(#b3171e,#ff8d90);font-weight:800}.chSt li.good span{color:light-dark(#17724a,#6fd3a2);font-weight:800}
+.doom{margin:0 0 8px;padding:8px 12px;border-radius:10px;background:#b3171e;color:#fff;font-weight:800;font-size:15px}
 .chTeam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
 .chT{border:0;border-radius:12px;background:var(--card);color:var(--ink);padding:6px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800;font-size:14px;box-shadow:0 1px 0 #00000014}
 .chT svg{width:36px;height:36px}.chT small{font-weight:700;color:var(--mute);font-size:13px}
@@ -1249,7 +1251,7 @@ function commit(i){
   const u=selU();let ev;
   if(w.kind==='move'){const path=pathTo(M,u,x,y);ev=capture(()=>{u.x=x;u.y=y;u.moved=true;emit(M,{t:'move',uid:u.uid,n:nm(u),path,mine:true})})}
   else{ev=capture(()=>doAbility(M,u,x,y));act=false;sel=null}
-  info='';if(M.owlDead||!chins(M).length){hist=[];finishData(M)}else saveAll();
+  info='';if(M.owlDead||wiped(M)){hist=[];finishData(M)}else saveAll();
   play(ev,M);return true;
 }
 function endTurn(){
@@ -1311,7 +1313,8 @@ function paintSide(v,pa,fc){
   if(busy)return; // during playback the list stays as forecast, and the current striker is outlined
   const li=preds(v).map((p,k)=>{const f=pa.units.some(u=>u.uid===p.uid)?fc.by[p.uid]:{cls:'good',parts:['defeated by this move'],off:true};
     return`<li class="${f.cls}${f.off?' off':''}" data-f="${p.uid}" data-tip="${PRED[p.k].name}|${PRED[p.k].name}s strike in this order. A predator defeated earlier in the list never gets its turn."><i>${k+1}</i>${PSVG[p.k]}<span>${f.parts.join(', ')}</span></li>`}).join('');
-  $('chSt').innerHTML=`<h4>${PV?'Strike order after this move':'Strike order'}</h4><ol>${li||'<li style="grid-template-columns:1fr">No predators on the map.</li>'}${v.spawns.length?`<li style="grid-template-columns:26px minmax(0,1fr)" data-tip="Arrivals|New predators appear on the paw prints after all the strikes, then every predator moves and picks its next target.">${PAW}<span>Then ${v.spawns.length===1?'1 predator arrives':v.spawns.length+' predators arrive'}</span></li>`:''}</ol>`;
+  const doom=fc&&(wiped(pa)||wiped(fc.m));
+  $('chSt').innerHTML=`${doom?`<p class="doom">${mode==='daily'?'This would end your week':'This would lose the mission'}: ${doom==='burrows'?'every burrow collapses':'every chinchilla falls'}.</p>`:''}<h4>${PV?'Strike order after this move':'Strike order'}</h4><ol>${li||'<li style="grid-template-columns:1fr">No predators on the map.</li>'}${v.spawns.length?`<li style="grid-template-columns:26px minmax(0,1fr)" data-tip="Arrivals|New predators appear on the paw prints after all the strikes, then every predator moves and picks its next target.">${PAW}<span>Then ${v.spawns.length===1?'1 predator arrives':v.spawns.length+' predators arrive'}</span></li>`:''}</ol>`;
 }
 function paintBtns(){
   const b=$('chBtns');if(!b)return;const s=selU(),pl=!busy&&M&&M.phase==='player',ok=s&&!s.acted&&pl;
@@ -1328,7 +1331,7 @@ function teamHTML(){
     return`<button class="chT${sel&&u&&sel===u.uid?' on':''}${c.alive?'':' dead'}" data-u="${u?u.uid:''}" data-tip="${t.name} the ${t.role}|${t.desc} ${hp} of ${mx} health, moves ${c.move}.${up}">${chinSvg(t,!c.alive)}${t.name}<small>${st}</small><span class="pips">${Array.from({length:mx},(_,k)=>`<i class="${k<hp?'f':''}"></i>`).join('')}</span></button>`}).join('')}</div>`;
 }
 function weekHTML(){
-  return`<div class="chWeek">${DAYN.map((d,k)=>{const r=run.res[k];const cls=r?(r.fallen.length&&!run.team.some(c=>c.alive)&&k===run.res.length-1?'lost':'done'):(k===run.res.length&&k<=dayIdx&&!run.over?'now':'');return`<div class="${cls}" data-tip="${d}|${r?`${r.safe} of ${r.total} burrows saved, ${r.score} points.`:k===6?`Boss fight: the ${PRED[WBOSS].name}.`:'Mission '+(k+1)+'.'}">${d.slice(0,2)}${k===6?' ★':''}</div>`}).join('')}</div>`;
+  return`<div class="chWeek">${DAYN.map((d,k)=>{const r=run.res[k];const cls=r?(r.lost||r.fallen.length&&!run.team.some(c=>c.alive)&&k===run.res.length-1?'lost':'done'):(k===run.res.length&&k<=dayIdx&&!run.over?'now':'');return`<div class="${cls}" data-tip="${d}|${r?`${r.safe} of ${r.total} burrows saved, ${r.score} points.`:k===6?`Boss fight: the ${PRED[WBOSS].name}.`:'Mission '+(k+1)+'.'}">${d.slice(0,2)}${k===6?' ★':''}</div>`}).join('')}</div>`;
 }
 const HELP='<div class="chHelp"><button class="chBig" id="chHelp">How to play</button></div>';
 function keyHTML(){const k=(svg,n,t)=>`<span data-tip="${n}|${t}">${svg}${n}</span>`;
@@ -1351,18 +1354,18 @@ function render(){
     paintTiles(v);paintBtns();paintOver(v);
   }else if(mode==='daily'){
     const no=run.res.length;const last=run.res[no-1];let h=CSS+'<div class="ch chOne">';
-    h+=`<div class="chCard"><h3>${run.won?'The herd is safe!':run.over?'The week is over':no?'Mission complete':'Chin Up'}</h3>`;
-    if(last){h+=`<p>${last.boss?(last.owl?`You drove off the ${PRED[WBOSS].name}!`:`The ${PRED[WBOSS].name} got away.`):''} ${last.safe} of ${last.total} burrows saved${last.bonus?(last.bonusOk?' · bonus done (team fully healed)':' · bonus missed'):''} · <b>${last.score} points</b>.</p>`;
-      if(last.fallen.length)h+=`<p>${last.fallen.map(id=>TEAM0.find(t=>t.id===id).name).join(' and ')} fell and ${last.fallen.length>1?'are':'is'} out for the rest of the week.</p>`}
+    h+=`<div class="chCard"><h3>${run.won?'The herd is safe!':run.lost?'The week is lost':run.over?'The week is over':no?'Mission complete':'Chin Up'}</h3>`;
+    if(last){h+=`<p>${last.boss?(last.owl&&!last.lost?`You drove off the ${PRED[WBOSS].name}!`:`The ${PRED[WBOSS].name} got away.`):''} ${last.safe} of ${last.total} burrows saved${last.bonus?(last.bonusOk?' · bonus done (team fully healed)':' · bonus missed'):''} · <b>${last.score} points</b>.</p>`;
+      if(last.fallen.length&&run.lost!=='chins')h+=`<p>${last.fallen.map(id=>TEAM0.find(t=>t.id===id).name).join(' and ')} fell and ${last.fallen.length>1?'are':'is'} out for the rest of the week.</p>`}
     h+=weekHTML();
     if(run.pick){h+=`<p><b>Choose an upgrade</b> for the rest of the week:</p><div class="chUp">${run.pick.opts.map((o,k)=>{const n=TEAM0.find(t=>t.id===o.who).name;return`<button data-up="${k}"><b>${UPS[o.k].t} · ${n}</b>${UPS[o.k].d(n)}${BOSS[WBOSS].ups.includes(o.k)?`<br><em>Good against the ${PRED[WBOSS].name}</em>`:''}</button>`}).join('')}</div>`}
-    else if(run.over)h+=`<p>${run.won?'Your chinchillas won the week.':'Your chinchillas need to rest.'} A new week of missions starts Monday. Practice is open anytime.</p>`;
-    else if(no<=dayIdx)h+=`<p>${no<dayIdx?`You have missions to catch up on. Next: ${DAYN[no]}${no===6?' (boss)':''}.`:`Today's mission is ready${no===6?`: the ${PRED[WBOSS].name} is coming`:''}.`} Injuries carry over between missions.</p><button class="chBig pri" id="chGo" style="width:100%">Start ${no===6?'boss fight':'mission '+(no+1)}</button>`;
+    else if(run.over)h+=`<p>${run.won?'Your chinchillas won the week.':run.lost==='burrows'?'Every burrow collapsed, so the herd has to move on.':run.lost==='chins'?'All three chinchillas are down.':'Your chinchillas need to rest.'} A new week of missions starts Monday. Practice is open anytime.</p>`;
+    else if(no<=dayIdx)h+=`<p>${no<dayIdx?`You have missions to catch up on. Next: ${DAYN[no]}${no===6?' (boss)':''}.`:`Today's mission is ready${no===6?`: the ${PRED[WBOSS].name} is coming`:''}.`} Injuries carry over between missions. <b>Lose every burrow or every chinchilla and your week ends.</b></p><button class="chBig pri" id="chGo" style="width:100%">Start ${no===6?'boss fight':'mission '+(no+1)}</button>`;
     else h+=`<p>That's today's mission. ${DAYN[no]}'s mission unlocks tomorrow.</p>`;
     w.innerHTML=h+'</div>'+(run.over?bossCard(NBOSS,"Next week's boss"):bossCard(WBOSS,"This Sunday's boss"))+teamHTML()+HELP+'</div>';
   }else{
     const l=prac&&prac.last;
-    w.innerHTML=CSS+`<div class="ch chOne"><div class="chCard"><h3>Practice meadow</h3><p>${l?`Last practice: ${l.safe} of ${l.total} burrows saved · ${l.score} points. `:''}A fresh herd on a random map. Nothing here affects your week.</p><button class="chBig pri" id="chGo" style="width:100%">Start practice</button><button class="chBig" id="chGoB" style="width:100%;margin-top:8px;background:var(--bg)">Practice the ${PRED[WBOSS].name}</button></div>${bossCard(WBOSS,"This week's boss")}${HELP}</div>`;
+    w.innerHTML=CSS+`<div class="ch chOne"><div class="chCard"><h3>Practice meadow</h3><p>${l?`${l.lost?'Mission lost. ':''}Last practice: ${l.safe} of ${l.total} burrows saved · ${l.score} points. `:''}A fresh herd on a random map. Nothing here affects your week.</p><button class="chBig pri" id="chGo" style="width:100%">Start practice</button><button class="chBig" id="chGoB" style="width:100%;margin-top:8px;background:var(--bg)">Practice the ${PRED[WBOSS].name}</button></div>${bossCard(WBOSS,"This week's boss")}${HELP}</div>`;
   }
   if(fk){const f=w.querySelector(fk);if(f)f.focus({preventScroll:true})}
 }
@@ -1412,7 +1415,7 @@ const PAGES=[
  ['Predators strike in order',()=>`<div class="art">${PSVG.fox}${PSVG.snake}${PSVG.hawk}</div><p>Before you move, every predator shows where it will strike, and a <b>number</b> for when. The strike order list says what each strike will do.</p><p>If strike 1 defeats the predator with number 2, strike 2 never happens.</p><p><b>Fox:</b> bites the next tile for 1. <b>Snake:</b> spits in a line and hits the first thing for 1. <b>Hawk:</b> flies, and hits the next tile for 2.</p>`],
  ['Your turn',()=>`<p>Each chinchilla can <b>move</b> (blue tiles), then use its <b>ability</b> (orange tiles), once per round. You can't move after acting.</p><p><b>Pebble · Kick:</b> hit a neighbor for 1 and push it away.<br><b>Pip · Bounce:</b> leap 2–3 tiles and push everything beside the landing spot.<br><b>Mochi · Dust:</b> daze a predator so it skips its strike, or coat a chinchilla so it ignores the next hit.</p><p><b>See it before you do it:</b> hover over a tile to watch what would happen. On a phone, tap once to preview and again to confirm. Undo takes back moves until you end the turn.</p>`],
  ['Pushing is the trick',()=>`<p>A pushed predator <b>takes its strike with it</b>, so a push can make a strike miss, or even hit another predator.</p><p>Anything pushed into a rock, a burrow, the edge of the map or another creature takes 1 damage. A burrow or creature that gets bumped takes 1 too.</p><p>Blinking yellow health is what someone will lose if you end the turn now.</p>`],
- ['The week',()=>`<div class="art">${BOSSES.map(k=>PSVG[k]).join('')}</div><p>Monday through Saturday bring one mission a day, each a little harder. On <b>Sunday</b>, that week\'s boss attacks.</p><p>Injuries carry over (everyone heals 1 between missions, or fully if you complete the bonus goal). A chinchilla that falls is <b>out for the rest of the week</b>. After each mission, pick an upgrade.</p><p>There are four bosses, and they take turns. You can see this week\'s boss and what it does from Monday, so pick upgrades with it in mind.</p><p>Missed a day? You can catch up on earlier missions in order. Practice is always open.</p>`]];
+ ['The week',()=>`<div class="art">${BOSSES.map(k=>PSVG[k]).join('')}</div><p>Monday through Saturday bring one mission a day, each a little harder. On <b>Sunday</b>, that week\'s boss attacks.</p><p>Injuries carry over (everyone heals 1 between missions, or fully if you complete the bonus goal). A chinchilla that falls is <b>out for the rest of the week</b>. After each mission, pick an upgrade.</p><p>There are four bosses, and they take turns. You can see this week\'s boss and what it does from Monday, so pick upgrades with it in mind.</p><p>Missed a day? You can catch up on earlier missions in order. Practice is always open.</p><p><b>Lose every burrow in a mission, or all three chinchillas, and your week is over</b> until Monday.</p>`]];
 function sheet(p){
   let el=document.getElementById('chSheet');if(!el){el=document.createElement('div');el.id='chSheet';el.className='chSheet';document.body.appendChild(el)}
   const[t,body]=PAGES[p];
