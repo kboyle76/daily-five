@@ -1,12 +1,17 @@
-# Daily Five
+# Daily Six
 
-Five daily puzzles — Stars, Halves, Trail, Glow and Tumble — with a family scoreboard.
+Six daily games — Stars, Halves, Trail, Glow, Tumble and Chin Up — with a family scoreboard.
+
+**Chin Up** is a turn-based tactics game: three chinchillas defend their burrows from foxes, snakes and hawks.
+One mission a day Monday–Saturday, the Great Owl boss on Sunday. Injuries, fallen chinchillas and upgrades
+carry through the week (stored per browser). Its score is points: burrows saved, +1 for the bonus goal, +3 for beating the owl.
 Everyone gets the same puzzles each day (generated from the date), plus unlimited practice puzzles.
 
 ## Files
 - `index.html` — the whole site (games, puzzle generators, word list).
 - `config.js` — Supabase connection and the family passcode hash.
 - `supabase.sql` — creates the scores table and its access rules.
+- `migration-002-chin-up.sql` — run once if you created the table before Chin Up existed.
 
 ## Setup
 1. **Supabase:** create a free project, open the SQL Editor, run `supabase.sql`.

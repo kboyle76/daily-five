@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Daily Five</title>
+<title>Daily Six</title>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
-<meta name="description" content="Daily Five is a set of five daily puzzles: Stars (one star per row, column and colored region, none touching), Halves (two-symbol 6x6 grid with same/opposite clues), Trail (one path through numbered checkpoints filling every square), Glow (one lantern per row and column, numbered stones count neighbors) and Tumble (swap letter tiles within columns until every row is a word). Each has a new puzzle every day, a timer, hints, streaks and a shared family scoreboard. Similar to star battle, takuzu, numberlink and word-tile puzzles.">
+<meta name="description" content="Daily Five is a set of five daily puzzles: Stars (one star per row, column and colored region, none touching), Halves (two-symbol 6x6 grid with same/opposite clues), Trail (one path through numbered checkpoints filling every square), Glow (one lantern per row and column, numbered stones count neighbors) Tumble (swap letter tiles within columns until every row is a word) and Chin Up (a turn-based tactics game where chinchillas defend their burrows from foxes, snakes and hawks, with a weekly campaign and a Sunday boss). Each has a new puzzle every day, a timer, hints, streaks and a shared family scoreboard. Similar to star battle, takuzu, numberlink and word-tile puzzles.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#15171c);--card:light-dark(#fff,#1f232b);--ink:light-dark(#1d1f24,#eef0f4);--mute:light-dark(#6b6f78,#9aa0ab);--line:light-dark(#1d1f24,#0b0c0f);--band:#173f4a;--acc:#ff6b4a;--ok:#2e9e6a;--bad:#e0383e}
@@ -20,13 +20,13 @@ header{background:var(--band);color:#fff;padding:14px 16px 0;padding-top:max(14p
 h1{font-size:28px;line-height:1.05;margin:0;font-weight:900;letter-spacing:-.5px}
 h1 span{color:var(--acc)}
 #date{font-size:14px;opacity:.8}
-nav{max-width:520px;margin:12px auto 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-nav button{border:0;border-radius:12px 12px 0 0;padding:10px 1px 12px;background:#ffffff1f;color:#fff;font-weight:800;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav{max-width:520px;margin:12px auto 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+nav button{border:0;border-radius:12px 12px 0 0;padding:10px 1px 12px;background:#ffffff1f;color:#fff;font-weight:800;font-size:14px;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button small{font-size:12px;font-weight:600;opacity:.8}
 nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 nav button .ck{color:var(--ok)}
 </style>
-<header><div class="top"><h1>Daily <span>Five</span></h1><div id="date"></div></div>
+<header><div class="top"><h1>Daily <span>Six</span></h1><div id="date"></div></div>
 <nav id="tabs" role="tablist"></nav></header>
 
 <style>
@@ -73,7 +73,7 @@ details ul{margin:0 0 12px;padding-left:20px}
 #sb td.best{color:#fff;background:var(--acc);font-weight:900}
 #sb .h{font-size:11px;opacity:.75}
 </style>
-<section id="sb"><h2>Family scoreboard</h2><p class="note" id="sbNote">Today's puzzles. The fastest time for each game is highlighted, and a small h means hints were used.</p><div id="sbBody" class="note">Loading scores…</div></section>
+<section id="sb"><h2>Family scoreboard</h2><p class="note" id="sbNote">Today's games. The best result for each game is highlighted: the fastest time, or the most points in Chin Up. A small h means hints were used.</p><div id="sbBody" class="note">Loading scores…</div></section>
 <details id="rules"><summary>How to play</summary><div id="rulesBody"></div></details>
 </main>
 
@@ -452,9 +452,10 @@ const GAMES={
  halves:{name:'Halves',rules:'<ul><li>Fill every square with a circle or a diamond.</li><li>No more than 2 of the same symbol next to each other, across or down.</li><li>Every row and column has 3 of each.</li><li><b>=</b> between two squares means they are the same; <b>×</b> means they are opposite.</li><li>Tap to cycle: circle, diamond, empty. Each puzzle has one answer and needs no guessing.</li></ul>'},
  glow:{name:'Glow',rules:'<ul><li>Place exactly one lantern in every row and every column.</li><li>Each numbered stone shows how many lanterns touch it, including diagonally.</li><li>Lanterns can\'t go on stones, but lanterns may touch each other.</li><li>Tap once for ✕, twice for a lantern, three times to clear. Drag to mark many ✕. A stone turns green when its count is met.</li></ul>'},
  tumble:{name:'Tumble',rules:'<ul><li>Every row should spell a five-letter word.</li><li>Tiles can only move up and down within their own column. The first column is locked in place.</li><li>Tap a tile, then tap another tile in the same column to swap them (or drag one onto the other).</li><li>A row turns green when it spells a word. There is exactly one way to make every row a word.</li></ul>'},
+ chin:{name:'Chin Up',rules:''},
  trail:{name:'Trail',rules:'<ul><li>Draw one path that starts at 1 and visits the numbers in order.</li><li>The path must fill every square, and it ends on the last number.</li><li>The path can\'t cross the thick walls.</li><li>Drag to draw. Drag back, or tap a square on the path, to rewind.</li></ul>'}
 };
-const ORDER=['stars','halves','trail','glow','tumble'];
+const ORDER=['stars','halves','trail','glow','tumble','chin'];
 let cur=store.get('trio:cur')||'stars',mode='daily';
 const S={};window.__trio=S; // per game: {seed,mode,puz,st,hist,el,done,hints,shown}
 
@@ -489,6 +490,9 @@ function load(g,m,fresh){
   },30);
 }
 function show(){
+  const isChin=cur==='chin';$('timer').style.visibility=isChin?'hidden':'';document.querySelector('.ctr').style.display=isChin?'none':'';$('rules').style.display=isChin?'none':'';
+  if(isChin){$('sub').textContent='Defend the burrows · one mission a day, boss on Sunday';Chin.show(mode);renderTabs();renderStats();return}
+  $('wrap').style.aspectRatio='';
   const o=S[cur];if(!o||o.mode!==mode){load(cur,mode);return}
   $('rulesBody').innerHTML=GAMES[cur].rules;
   const p=o.puz;
@@ -496,7 +500,7 @@ function show(){
   render();renderTabs();renderStats();tick();
 }
 function renderTabs(){
-  $('tabs').innerHTML=ORDER.map(g=>{const d=store.get('trio:save:'+TODAY+':'+g);return`<button role="tab" data-g="${g}" aria-selected="${g===cur}">${GAMES[g].name}<small>${d&&d.done?'<span class="ck">✓ </span>'+fmt(d.el):'Today'}</small></button>`}).join('');
+  $('tabs').innerHTML=ORDER.map(g=>{const d=store.get('trio:save:'+TODAY+':'+g);return`<button role="tab" data-g="${g}" aria-selected="${g===cur}">${GAMES[g].name}<small>${d&&d.done?'<span class="ck">✓ </span>'+(g==='chin'?d.el+' pts':fmt(d.el)):'Today'}</small></button>`}).join('');
 }
 function renderStats(){
   const s=store.get('trio:stats:'+cur)||{};
@@ -640,7 +644,7 @@ function cellAt(e){const b=$('board');if(!b)return-1;const R=b.getBoundingClient
   const m=cur==='tumble'?S.tumble.puz.R:n;
   const c=Math.floor((e.clientX-R.left)/R.width*n),r=Math.floor((e.clientY-R.top)/R.height*m);if(r<0||c<0||r>=m||c>=n)return-1;return r*n+c}
 $('wrap').addEventListener('pointerdown',e=>{
-  const o=S[cur];if(!o||o.done)return;const i=cellAt(e);if(i<0)return;e.preventDefault();
+  if(cur==='chin')return;const o=S[cur];if(!o||o.done)return;const i=cellAt(e);if(i<0)return;e.preventDefault();
   try{$('wrap').setPointerCapture(e.pointerId)}catch(_){}
   push();drag={start:i,lastCell:i,moved:false,snap:o.hist[o.hist.length-1]};
   if(cur==='trail'){const k=o.st.indexOf(i);if(k>=0){o.st=o.st.slice(0,k+1)}else trailExtend(i);render()}
@@ -655,7 +659,7 @@ function trailExtend(i){const o=S.trail,p=o.puz,n=p.n;const head=o.st[o.st.lengt
     for(const m of[hr*n+c,r*n+hc]){if(trailCanStep(p,o.st,m)&&trailCanStep(p,o.st.concat(m),i)){o.st.push(m,i);break}}}
 }
 $('wrap').addEventListener('pointermove',e=>{
-  if(!drag)return;const o=S[cur];const i=cellAt(e);if(i<0||i===drag.lastCell)return;drag.lastCell=i;drag.moved=true;
+  if(!drag||cur==='chin')return;const o=S[cur];const i=cellAt(e);if(i<0||i===drag.lastCell)return;drag.lastCell=i;drag.moved=true;
   if(cur==='stars'||cur==='glow'){const st=cur==='glow'?o.puz.stoneSet:null;const ok=j=>!st||!st.has(j);
     if(o.st[drag.start]===0&&ok(drag.start))o.st[drag.start]=1;if(o.st[i]===0&&ok(i)&&(o.st[drag.start]===1||!ok(drag.start)))o.st[i]=1;render()}
   else if(cur==='trail'){trailExtend(i);render()}
@@ -694,11 +698,413 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;persist();
 $('wclose').onclick=()=>$('win').classList.remove('on');
 $('wnext').onclick=()=>{$('win').classList.remove('on');const left=ORDER.filter(g=>{const d=store.get('trio:save:'+TODAY+':'+g);return!(d&&d.done)});
   if(left.length){cur=left[0];mode='daily'}else{mode='practice';syncMode();load(cur,'practice',true);return}syncMode();show()};
+// ===== CHIN UP: chinchilla burrow defense, one mission a day, boss on Sunday =====
+const Chin=(()=>{
+const W=7,DIRS=[[0,-1],[1,0],[0,1],[-1,0]];
+const inb=(x,y)=>x>=0&&y>=0&&x<W&&y<W;
+const TEAM0=[
+ {id:'pebble',name:'Pebble',role:'Kicker',max:3,move:3,ab:'Kick',scarf:'#e0383e',fur:'#b9bcc4',desc:'Kick: hit a creature next to Pebble for 1 and push it 1 tile away.'},
+ {id:'pip',name:'Pip',role:'Hopper',max:3,move:3,ab:'Bounce',scarf:'#f2b705',fur:'#d9cbb4',desc:'Bounce: leap 2–3 tiles in a straight line, over anything. Every creature next to where Pip lands gets pushed 1 tile away.'},
+ {id:'mochi',name:'Mochi',role:'Duster',max:3,move:3,ab:'Dust',scarf:'#18a7a0',fur:'#8d8f99',desc:'Dust: throw dust up to 3 tiles in a straight line. A predator hit is dazed and skips its strike. A chinchilla hit is coated and ignores its next hit this round.'}];
+const PRED={
+ fox:{name:'Fox',hp:2,move:3,fly:false,desc:'bites the tile next to it for 1'},
+ snake:{name:'Snake',hp:2,move:2,fly:false,desc:'spits in a line and hits the first thing in the way for 1'},
+ hawk:{name:'Hawk',hp:1,move:4,fly:true,desc:'flies; its talons hit the tile next to it for 2'},
+ owl:{name:'Great Owl',hp:4,move:3,fly:true,desc:'flies; swoops through two tiles in a line for 2 each'}};
+const UPS={
+ hp:{t:'Thick coat',d:n=>`${n} gets +1 max health and heals 1.`},
+ move:{t:'Quick paws',d:n=>`${n} can move 1 more tile.`},
+ kick2:{t:'Strong kick',d:()=>'Pebble\'s kick deals 2 damage.',who:'pebble'},
+ bounce1:{t:'Big bounce',d:()=>'Creatures pushed by Pip\'s landing also take 1 damage.',who:'pip'},
+ dust5:{t:'Dust storm',d:()=>'Mochi can throw dust up to 5 tiles away.',who:'mochi'}};
+const BONUS={
+ kills3:{t:'Defeat 3 predators',ok:m=>m.kills>=3,prog:m=>`${Math.min(m.kills,3)}/3`},
+ allB:{t:'Keep every burrow standing',ok:m=>bStanding(m)===m.btotal,prog:m=>`${bStanding(m)}/${m.btotal}`},
+ ravine:{t:'Knock a predator into the ravine',ok:m=>m.rk>0,prog:m=>m.rk>0?'done':'not yet'},
+ noHurt:{t:'No chinchilla gets hurt',ok:m=>!m.hurt,prog:m=>m.hurt?'failed':'so far so good'}};
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const now=new Date();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+const dayIdx=(today.getDay()+6)%7;const wk=new Date(today);wk.setDate(today.getDate()-dayIdx);const WEEK=ds(wk);
+const missionDate=no=>{const d=new Date(wk);d.setDate(wk.getDate()+no);return ds(d)};
+const DAYN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const sget=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const sset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const bStanding=m=>Object.values(m.bur).filter(h=>h>0).length;
+
+// ---------- sprites (original art) ----------
+function chinSvg(t,dim){return`<svg viewBox="0 0 40 40" style="opacity:${dim?.35:1}"><ellipse cx="20" cy="27" rx="13" ry="10" fill="${t.fur}"/><circle cx="11" cy="9" r="7" fill="${t.fur}"/><circle cx="29" cy="9" r="7" fill="${t.fur}"/><circle cx="11" cy="9" r="4" fill="#f3b6c2"/><circle cx="29" cy="9" r="4" fill="#f3b6c2"/><circle cx="20" cy="19" r="10" fill="${t.fur}"/><circle cx="16" cy="18" r="2.2" fill="#14161b"/><circle cx="24" cy="18" r="2.2" fill="#14161b"/><circle cx="16.7" cy="17.3" r=".7" fill="#fff"/><circle cx="24.7" cy="17.3" r=".7" fill="#fff"/><ellipse cx="20" cy="22.5" rx="1.6" ry="1.1" fill="#e58aa0"/><path d="M13 23h-6M13 25l-6 1.5M27 23h6M27 25l6 1.5" stroke="#555" stroke-width=".6"/><path d="M11 28q9 5 18 0" stroke="${t.scarf}" stroke-width="3.2" fill="none" stroke-linecap="round"/></svg>`}
+const PSVG={
+ fox:`<svg viewBox="0 0 40 40"><path d="M6 6l8 10 12 0 8-10-2 16q-3 12-12 14-9-2-12-14z" fill="#e2702a"/><path d="M8 8l5 7M32 8l-5 7" stroke="#2a1a10" stroke-width="2"/><path d="M13 24q7 11 14 0q-7 4-14 0z" fill="#fff3e6"/><circle cx="15" cy="20" r="2" fill="#14161b"/><circle cx="25" cy="20" r="2" fill="#14161b"/><circle cx="20" cy="31" r="2" fill="#14161b"/></svg>`,
+ snake:`<svg viewBox="0 0 40 40"><circle cx="20" cy="24" r="12" fill="none" stroke="#4f9a3a" stroke-width="6"/><circle cx="20" cy="24" r="5" fill="#4f9a3a"/><ellipse cx="29" cy="11" rx="7" ry="5.5" fill="#5fb547"/><circle cx="31" cy="9.5" r="1.6" fill="#ffe14d"/><circle cx="31.3" cy="9.5" r=".7" fill="#14161b"/><path d="M35 13l4 1.5-4 1" stroke="#e0383e" stroke-width="1.2" fill="none"/></svg>`,
+ hawk:`<svg viewBox="0 0 40 40"><path d="M2 14q9-2 18 8q9-10 18-8-8 4-12 12h-12q-4-8-12-12z" fill="#7a4e2d"/><path d="M14 26h12l-2 8h-8z" fill="#c9a27a"/><circle cx="20" cy="18" r="6" fill="#efe3cf"/><circle cx="17.8" cy="17" r="1.6" fill="#14161b"/><circle cx="22.2" cy="17" r="1.6" fill="#14161b"/><path d="M19 20l1 3 1-3z" fill="#f2b705"/></svg>`,
+ owl:`<svg viewBox="0 0 40 40"><path d="M7 7l6 6M33 7l-6 6" stroke="#4a3220" stroke-width="3" stroke-linecap="round"/><ellipse cx="20" cy="23" rx="15" ry="15" fill="#6b4a2f"/><ellipse cx="20" cy="28" rx="9" ry="9" fill="#c9a27a"/><circle cx="13.5" cy="18" r="6" fill="#ffd23f"/><circle cx="26.5" cy="18" r="6" fill="#ffd23f"/><circle cx="13.5" cy="18" r="3" fill="#14161b"/><circle cx="26.5" cy="18" r="3" fill="#14161b"/><path d="M18 23l2 4 2-4z" fill="#3a2614"/></svg>`};
+const BURROW=hp=>`<svg viewBox="0 0 40 40"><path d="M3 34q17-30 34 0z" fill="${hp>0?'#a0703f':'#6e5a48'}"/><ellipse cx="20" cy="31" rx="8" ry="6" fill="${hp>0?'#3a2414':'#5b4a3b'}"/>${hp>0?'<circle cx="17" cy="30" r="1.2" fill="#ffe14d"/><circle cx="23" cy="30" r="1.2" fill="#ffe14d"/>':'<path d="M10 22l20 10M12 33l16-12" stroke="#3a2a1c" stroke-width="2"/>'}</svg>`;
+const ROCK=`<svg viewBox="0 0 40 40"><path d="M5 33l5-16 10-8 11 5 5 19z" fill="#8a8d96"/><path d="M10 17l10-8 11 5-9 5z" fill="#a9acb5"/></svg>`;
+
+// ---------- run (week) state ----------
+const RKEY='trio:chin:run:'+WEEK,PKEY='trio:chin:practice';
+function newTeam(){return TEAM0.map(t=>({id:t.id,hp:t.max,max:t.max,move:t.move,alive:true,ups:[]}))}
+function loadRun(){let r=sget(RKEY);if(!r)r={week:WEEK,team:newTeam(),res:[],cur:null,pick:null,over:false,won:false};return r}
+let run=null,prac=null,M=null,mode='daily',hist=[],sel=null,act=false,busy=false,info='',flash=null;
+const saveAll=()=>{if(mode==='daily'){run.cur=M;sset(RKEY,run)}else{prac.cur=M;sset(PKEY,prac)}};
+
+// ---------- mission generation ----------
+function genMission(seed,no,team){
+  const rng=makeRng(seed);const boss=no===6;
+  for(let att=0;att<200;att++){
+    const t=new Array(W*W).fill('.');const free=()=>{const a=[];t.forEach((v,i)=>v==='.'&&a.push(i));return a};
+    // ravine: a short line in the middle band
+    if(boss?rng()<.5:true){const hz=rng()<.5,L=3+ri(rng,2);const a=1+ri(rng,W-L-1),b=2+ri(rng,3);for(let k=0;k<L;k++)t[hz?b*W+a+k:(a+k)*W+b]='~'}
+    const pick=(cands,n)=>shuffle(rng,cands).slice(0,n);
+    for(const i of pick(free().filter(i=>(i/W|0)>=1&&(i/W|0)<=5),3+ri(rng,2)))t[i]='#';
+    const nb=boss?4:no<2?3:4;
+    const bcells=pick(free().filter(i=>{const y=i/W|0;return y>=2&&y<=5}),nb);if(bcells.length<nb)continue;
+    for(const i of bcells)t[i]='B';
+    const alive=team.filter(c=>c.alive);
+    const starts=pick(free().filter(i=>(i/W|0)>=5),alive.length);if(starts.length<alive.length)continue;
+    const units=[];let uid=1;
+    alive.forEach((c,k)=>units.push({uid:uid++,k:'chin',id:c.id,x:starts[k]%W,y:starts[k]/W|0,hp:c.hp,max:c.max,mv:c.move,moved:false,acted:false,coat:false}));
+    const pool=boss?['fox','hawk']:no<2?['fox','snake']:['fox','snake','hawk'];
+    const np=boss?1:[2,2,3,3,3,4][no];
+    const pcells=pick(free().filter(i=>(i/W|0)<=1),np+1);if(pcells.length<np+1)continue;
+    if(boss)units.push(mkPred('owl',pcells[0],uid++));
+    for(let k=boss?1:0;k<(boss?2:np);k++)units.push(mkPred(pool[ri(rng,pool.length)],pcells[k],uid++));
+    // every chinchilla needs room to move
+    const m={no,seed,boss,t,bur:Object.fromEntries(bcells.map(i=>[i,2])),btotal:nb,units,uid,round:1,rounds:boss?5:4,spawns:[],
+      kills:0,rk:0,hurt:false,bonus:boss?null:Object.keys(BONUS)[ri(rng,4)],pool,spr:boss?1:(no<5?1:2),phase:'player',log:[],owlDead:false,ended:false};
+    if(units.filter(u=>u.k==='chin').some(u=>reach(m,u).length<3))continue;
+    planEnemies(m,false);chooseSpawns(m);return m;
+  }
+}
+function mkPred(kind,i,uid){const p=PRED[kind];return{uid,k:kind,x:i%W,y:i/W|0,hp:p.hp,max:p.hp,mv:p.move,fly:p.fly,tgt:null,daze:false}}
+const at=(m,x,y)=>m.units.find(u=>u.x===x&&u.y===y);
+const tile=(m,x,y)=>inb(x,y)?m.t[y*W+x]:'X';
+const isBur=(m,x,y)=>tile(m,x,y)==='B'&&m.bur[y*W+x]>0;
+// walkable for ground: '.' or destroyed burrow rubble
+const walk=(m,x,y)=>{const c=tile(m,x,y);return c==='.'||(c==='B'&&!(m.bur[y*W+x]>0))};
+function reach(m,u){ // tiles a unit can end its move on
+  const fly=u.fly,res=[],seen=new Set([u.y*W+u.x]);let fr=[[u.x,u.y]];
+  for(let s=0;s<u.mv;s++){const nf=[];for(const[x,y]of fr)for(const[dx,dy]of DIRS){const a=x+dx,b=y+dy;if(!inb(a,b)||seen.has(b*W+a))continue;
+    const o=at(m,a,b);if(fly){const c=tile(m,a,b);seen.add(b*W+a);nf.push([a,b]);if(!o&&(c==='.'||c==='~'||(c==='B'&&!isBur(m,a,b))))res.push([a,b])}
+    else{if(!walk(m,a,b))continue;if(o&&(o.k==='chin')!==(u.k==='chin'))continue;seen.add(b*W+a);nf.push([a,b]);if(!o)res.push([a,b])}}fr=nf}
+  return res;
+}
+// tiles hit by a predator strike from (x,y) in dir d
+function strikeTiles(m,p,x,y,d){
+  const[dx,dy]=d;
+  if(p.k==='snake'){let a=x+dx,b=y+dy;while(inb(a,b)){const c=tile(m,a,b);if(c==='#'||isBur(m,a,b)||at(m,a,b))return[[a,b,1]];a+=dx;b+=dy}return[]}
+  if(p.k==='owl')return[[x+dx,y+dy,2],[x+2*dx,y+2*dy,2]].filter(([a,b])=>inb(a,b));
+  return inb(x+dx,y+dy)?[[x+dx,y+dy,p.k==='hawk'?2:1]]:[];
+}
+function planEnemies(m,move){
+  for(const p of m.units.filter(u=>u.k!=='chin')){
+    const cands=[[p.x,p.y]].concat(move?reach(m,p):[]);let best=null;
+    for(const[cx,cy]of cands){const ox=p.x,oy=p.y;p.x=cx;p.y=cy;
+      for(let di=0;di<4;di++){let s=0;for(const[a,b,dmg]of strikeTiles(m,p,cx,cy,DIRS[di])){if(isBur(m,a,b))s+=10+dmg;else{const o=at(m,a,b);if(o&&o!==p)s+=o.k==='chin'?7+dmg:-6}}
+        // close in on burrows (and chinchillas) when nothing is in reach yet
+        let db=99,dc=99;for(const k in m.bur)if(m.bur[k]>0){const bx=k%W,by=k/W|0;db=Math.min(db,Math.abs(bx-cx)+Math.abs(by-cy))}
+        for(const c of m.units)if(c.k==='chin')dc=Math.min(dc,Math.abs(c.x-cx)+Math.abs(c.y-cy));
+        s-=.5*(db===99?0:db)+.2*(dc===99?0:dc);s-=(Math.abs(cx-ox)+Math.abs(cy-oy))*.01;s-=di*.001;
+        if(!best||s>best.s)best={s,x:cx,y:cy,di}}
+      p.x=ox;p.y=oy}
+    p.x=best.x;p.y=best.y;p.tgt=best.di;
+  }
+}
+function chooseSpawns(m){
+  m.spawns=[];if(m.round>=m.rounds)return;
+  const rng=makeRng(m.seed+'|s'+m.round);
+  const c=[];for(let i=0;i<2*W;i++){const x=i%W,y=i/W|0;if(walk(m,x,y)&&!at(m,x,y))c.push(i)}
+  for(const i of shuffle(rng,c).slice(0,m.spr))m.spawns.push({i,k:m.pool[ri(rng,m.pool.length)]});
+}
+
+// ---------- effects ----------
+function hurt(m,u,d,why){
+  if(u.k==='chin'){if(u.coat){u.coat=false;m.log.push(`${nm(u)}'s dust coat blocked the hit`);return}m.hurt=true}
+  u.hp-=d;if(u.hp<=0)kill(m,u,why)}
+function kill(m,u,why){m.units=m.units.filter(v=>v!==u);
+  if(u.k==='chin'){m.log.push(`${nm(u)} fell${why?' '+why:''}!`)}else{m.kills++;if(u.k==='owl')m.owlDead=true;m.log.push(`${PRED[u.k].name} defeated${why?' '+why:''}`)}}
+function hitTile(m,a,b,d){
+  if(isBur(m,a,b)){m.bur[b*W+a]=Math.max(0,m.bur[b*W+a]-d);if(!m.bur[b*W+a])m.log.push('A burrow collapsed!');return}
+  const o=at(m,a,b);if(o)hurt(m,o,d);
+}
+function push(m,u,[dx,dy],dmgFirst){
+  const a=u.x+dx,b=u.y+dy;
+  if(!inb(a,b)||tile(m,a,b)==='#'){hurt(m,u,1,'from the bump');return}
+  if(isBur(m,a,b)){hurt(m,u,1,'from the bump');hitTile(m,a,b,1);return}
+  const o=at(m,a,b);if(o){hurt(m,u,1,'from the bump');if(m.units.includes(o))hurt(m,o,1,'from the bump');return}
+  u.x=a;u.y=b;
+  if(tile(m,a,b)==='~'&&!u.fly){if(u.k!=='chin')m.rk++;kill(m,u,'into the ravine')}
+}
+const nm=u=>u.k==='chin'?TEAM0.find(t=>t.id===u.id).name:PRED[u.k].name;
+const tdef=u=>TEAM0.find(t=>t.id===u.id);
+const hasUp=(u,k)=>{const c=team().find(c=>c.id===u.id);return c&&c.ups.includes(k)};
+const team=()=>mode==='daily'?run.team:prac.team;
+
+// ---------- player abilities ----------
+function abTargets(m,u){
+  const out=[];
+  if(u.id==='pebble'){for(const[dx,dy]of DIRS){const o=at(m,u.x+dx,u.y+dy);if(o)out.push([u.x+dx,u.y+dy])}}
+  if(u.id==='pip'){for(const[dx,dy]of DIRS)for(const r of[2,3]){const a=u.x+dx*r,b=u.y+dy*r;if(inb(a,b)&&walk(m,a,b)&&!at(m,a,b))out.push([a,b])}}
+  if(u.id==='mochi'){const R=hasUp(u,'dust5')?5:3;for(const[dx,dy]of DIRS)for(let r=1;r<=R;r++){const a=u.x+dx*r,b=u.y+dy*r;const o=inb(a,b)&&at(m,a,b);if(o)out.push([a,b])}}
+  return out;
+}
+function doAbility(m,u,a,b){
+  if(u.id==='pebble'){const o=at(m,a,b);const d=[Math.sign(a-u.x),Math.sign(b-u.y)];hurt(m,o,hasUp(u,'kick2')?2:1);if(m.units.includes(o))push(m,o,d)}
+  if(u.id==='pip'){u.x=a;u.y=b;const big=hasUp(u,'bounce1');
+    for(const d of DIRS){const o=at(m,a+d[0],b+d[1]);if(!o)continue;if(big)hurt(m,o,1);if(m.units.includes(o))push(m,o,d)}}
+  if(u.id==='mochi'){const o=at(m,a,b);if(o.k==='chin')o.coat=true;else o.daze=true}
+  u.acted=true;u.moved=true;
+}
+
+// ---------- turn flow ----------
+function chins(m){return m.units.filter(u=>u.k==='chin')}
+function preds(m){return m.units.filter(u=>u.k!=='chin')}
+function endTurn(){
+  if(busy||M.phase!=='player')return;busy=true;sel=null;act=false;M.phase='enemy';hist=[];
+  const order=preds(M).map(p=>p.uid);let k=0;
+  const step=()=>{
+    while(k<order.length){const id=order[k++];const p=M.units.find(u=>u.uid===id);if(!p||p.daze||p.tgt==null)continue;
+      flash=strikeTiles(M,p,p.x,p.y,DIRS[p.tgt]).map(([a,b])=>b*W+a).concat([p.y*W+p.x]);render();
+      setTimeout(()=>{for(const[a,b,d]of strikeTiles(M,p,p.x,p.y,DIRS[p.tgt]))hitTile(M,a,b,d);flash=null;render();setTimeout(step,260)},420);return}
+    afterAttacks()};
+  step();
+}
+function afterAttacks(){
+  const m=M;chins(m).forEach(c=>c.coat=false);
+  if(!chins(m).length||m.owlDead||m.round>=m.rounds){finish();return}
+  m.round++;
+  for(const s of m.spawns){const x=s.i%W,y=s.i/W|0,o=at(m,x,y);
+    if(o){if(o.k==='chin'){hurt(m,o,1,'blocking a predator');m.log.push(`${nm(o)} blocked a ${PRED[s.k].name.toLowerCase()} from arriving`)}continue}
+    if(!walk(m,x,y))continue;m.units.push(mkPred(s.k,s.i,m.uid++))}
+  preds(m).forEach(p=>p.daze=false);
+  planEnemies(m,true);chooseSpawns(m);
+  chins(m).forEach(c=>{c.moved=false;c.acted=false});
+  m.phase='player';busy=false;
+  if(!chins(m).length){finish();return}
+  saveAll();render();
+}
+function finish(){
+  const m=M;m.ended=true;m.phase='done';busy=false;
+  const safe=bStanding(m),bonusOk=m.bonus?BONUS[m.bonus].ok(m):false;
+  const score=safe+(bonusOk?1:0)+(m.boss&&m.owlDead?3:0);
+  const tm=team();const fallen=[];
+  for(const c of tm){if(!c.alive)continue;const u=chins(m).find(u=>u.id===c.id);if(!u){c.alive=false;c.hp=0;fallen.push(c.id)}else c.hp=u.hp}
+  for(const c of tm)if(c.alive)c.hp=bonusOk?c.max:Math.min(c.max,c.hp+1);
+  const res={no:m.no,date:mode==='daily'?missionDate(m.no):null,safe,total:m.btotal,bonus:m.bonus,bonusOk,score,fallen,boss:m.boss,owl:m.owlDead};
+  if(mode==='daily'){
+    run.res.push(res);run.cur=null;
+    if(!tm.some(c=>c.alive))run.over=true;
+    if(m.boss){run.over=true;run.won=m.owlDead}
+    else if(!run.over)run.pick={opts:upgradeOpts(run,m.no)};
+    sset(RKEY,run);
+    sset('trio:save:'+res.date+':chin',{seed:'chin',st:null,el:score,done:true,hints:0});
+    try{window.dispatchEvent(new CustomEvent('chin-done'))}catch(e){}
+  }else{prac.last=res;prac.cur=null;sset(PKEY,prac)}
+  M=null;render();
+}
+function upgradeOpts(r,no){
+  const rng=makeRng(WEEK+'|up'+no);const alive=r.team.filter(c=>c.alive);const opts=[];
+  for(const c of alive){opts.push({k:'hp',who:c.id});if(!c.ups.includes('move'))opts.push({k:'move',who:c.id});const sp=Object.keys(UPS).find(k=>UPS[k].who===c.id);if(sp&&!c.ups.includes(sp))opts.push({k:sp,who:c.id})}
+  return shuffle(rng,opts).slice(0,2);
+}
+function applyUp(o){const c=run.team.find(c=>c.id===o.who);if(o.k==='hp'){c.max++;c.hp=Math.min(c.max,c.hp+1)}else if(o.k==='move'){c.move++}c.ups.push(o.k);run.pick=null;sset(RKEY,run);render()}
+
+// ---------- UI ----------
+function startMission(){
+  if(mode==='daily'){const no=run.res.length;M=genMission('chin|'+WEEK+'|'+no,no,run.team)}
+  else{prac={team:newTeam(),cur:null,last:null};const no=ri(Math.random,6);M=genMission('chinp|'+Math.random(),Math.min(no,4),prac.team)}
+  hist=[];sel=null;act=false;saveAll();render();
+}
+function selUnit(u){sel=u?u.uid:null;act=false;render()}
+function cellTap(i){
+  if(busy||!M||M.phase!=='player')return;const x=i%W,y=i/W|0;const o=at(M,x,y);
+  const s=sel&&M.units.find(u=>u.uid===sel);
+  if(s){
+    if(act&&abTargets(M,s).some(([a,b])=>a===x&&b===y)){hist.push(clone(M));doAbility(M,s,x,y);act=false;if(!M.units.includes(s)||s.acted)sel=null;info=explainLast();checkEarlyEnd();saveAll();render();return}
+    if(!act&&!s.moved&&!s.acted&&reach(M,s).some(([a,b])=>a===x&&b===y)){hist.push(clone(M));s.x=x;s.y=y;s.moved=true;saveAll();render();return}
+  }
+  if(o&&o.k==='chin'){selUnit(o);return}
+  sel=null;act=false;
+  if(o)info=`${PRED[o.k].name} · ${o.hp}/${o.max} health · ${PRED[o.k].desc}.${o.daze?' Dazed: it will skip its strike.':o.tgt!=null?' Its target is marked in red.':''}`;
+  else if(isBur(M,x,y))info=`Burrow full of kits · ${M.bur[i]}/2 strength left. Keep predators off it.`;
+  else if(M.spawns.some(s=>s.i===i))info='Paw prints: a predator arrives here next round. A chinchilla standing here blocks it but takes 1 damage.';
+  else if(tile(M,x,y)==='~')info='Ravine: predators that can\'t fly fall in if pushed here. So do chinchillas.';
+  else if(tile(M,x,y)==='#')info='Rock: anything pushed into it takes 1 damage.';
+  else info='';
+  render();
+}
+function checkEarlyEnd(){if(M&&(M.owlDead||!chins(M).length)){busy=true;setTimeout(()=>{busy=false;finish()},500)}}
+function explainLast(){return M.log.length?M.log[M.log.length-1]:''}
+function undo(){if(busy||!hist.length)return;M=hist.pop();sel=null;act=false;info='';saveAll();render()}
+
+const CSS=`<style>
+.ch{width:min(100%,460px);margin:0 auto}
+.chHd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:800;margin-bottom:4px}
+.chHd small{color:var(--mute);font-weight:700}
+.chObj{font-size:14px;color:var(--mute);margin-bottom:8px;min-height:21px}
+.chB{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));aspect-ratio:1;border-radius:12px;overflow:hidden;border:3px solid #2f3b22;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.cc{position:relative;display:grid;place-items:center;cursor:pointer;border:0;padding:0;font:inherit}
+.cc svg{width:84%;height:84%;pointer-events:none}
+.cc .hp{position:absolute;left:8%;right:8%;bottom:4%;display:flex;gap:2px;pointer-events:none}
+.cc .hp i{flex:1;height:4px;border-radius:2px;background:#0005}.cc .hp i.f{background:#2e9e6a}.cc .hp.p i.f{background:#e0383e}
+.cc .tag{position:absolute;top:3%;right:6%;font-size:10px;font-weight:900;color:#fff;background:#14161bcc;border-radius:6px;padding:0 4px;pointer-events:none}
+.cc.mv::after,.cc.ab::after,.cc.tg::before,.cc.fl::before,.cc.sel::after{content:"";position:absolute;inset:0;pointer-events:none}
+.cc.mv::after{background:#3d7cff55;box-shadow:inset 0 0 0 2px #3d7cffaa}
+.cc.ab::after{background:#ff8a3d66;box-shadow:inset 0 0 0 2px #ff6b4a}
+.cc.tg::before{background:repeating-linear-gradient(45deg,#e0383e66 0 5px,#e0383e22 5px 10px);box-shadow:inset 0 0 0 2px #e0383ecc}
+.cc.fl::before{background:#ffd23f99}
+.cc.sel::after{box-shadow:inset 0 0 0 3px #fff}
+.chSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.chInfo{min-height:44px;font-size:14px;margin:8px 0;color:var(--ink)}
+.chTeam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.chT{border:0;border-radius:12px;background:var(--card);color:var(--ink);padding:6px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800;font-size:14px;box-shadow:0 1px 0 #00000014;min-height:44px}
+.chT svg{width:40px;height:40px}.chT small{font-weight:700;color:var(--mute);font-size:12px}
+.chT.on{outline:3px solid var(--acc)}.chT.dead{opacity:.45}
+.chT .pips{display:flex;gap:2px}.chT .pips i{width:9px;height:9px;border-radius:50%;background:#0002}.chT .pips i.f{background:#2e9e6a}
+.chBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.chBtns button,.chBig{border:0;border-radius:12px;background:var(--card);color:var(--ink);font-weight:800;min-height:46px;box-shadow:0 1px 0 #00000014}
+.chBtns button.pri,.chBig.pri{background:var(--acc);color:#fff}
+.chBtns button:disabled{opacity:.45}
+.chCard{background:var(--card);border-radius:16px;padding:18px;margin-bottom:10px}
+.chCard h3{margin:0 0 6px;font-size:24px;line-height:1.1;font-weight:900}
+.chCard p{margin:6px 0;color:var(--mute)}
+.chUp{display:grid;gap:8px;margin-top:10px}
+.chUp button{text-align:left;border:2px solid light-dark(#e3dfd7,#343a44);background:var(--bg);color:var(--ink);border-radius:12px;padding:12px;font:inherit}
+.chUp b{display:block}
+.chWeek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0}
+.chWeek div{border-radius:8px;padding:6px 0;text-align:center;font-size:12px;font-weight:800;background:light-dark(#e9e5dc,#2a2f38);color:var(--mute)}
+.chWeek div.done{background:#2e9e6a;color:#fff}.chWeek div.now{outline:2px solid var(--acc)}.chWeek div.lost{background:#e0383e;color:#fff}
+.chSheet{position:fixed;inset:0;background:#0d1a1fd9;z-index:8;display:grid;place-items:center;padding:16px}
+.chSheet>div{background:var(--card);color:var(--ink);border-radius:20px;padding:22px 20px;width:min(100%,420px);max-height:92vh;overflow:auto}
+.chSheet h2{font-size:28px;line-height:1.1;margin:0 0 10px;font-weight:900}
+.chSheet p{margin:8px 0}.chSheet .art{display:flex;gap:6px;justify-content:center;margin:6px 0 4px}.chSheet .art svg{width:56px;height:56px}
+.chSheet .nav{display:flex;gap:8px;margin-top:16px;align-items:center}.chSheet .nav span{flex:1;text-align:center;color:var(--mute);font-size:14px}
+.chSheet .nav button{border:0;border-radius:12px;min-height:46px;padding:0 18px;font-weight:800;background:var(--bg);color:var(--ink)}
+.chSheet .nav button.pri{background:var(--acc);color:#fff}
+.chCoach{background:#173f4a;color:#fff;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:8px}
+</style>`;
+const GRASS=['#9cc46f','#a6cc78'];
+function boardHTML(){
+  const m=M;const s=sel&&m.units.find(u=>u.uid===sel);
+  const mv=new Set(),ab=new Set(),tg=new Set(),fl=new Set(flash||[]);
+  if(s&&m.phase==='player'){if(act)abTargets(m,s).forEach(([a,b])=>ab.add(b*W+a));else if(!s.moved&&!s.acted)reach(m,s).forEach(([a,b])=>mv.add(b*W+a))}
+  for(const p of preds(m))if(p.tgt!=null&&!p.daze)strikeTiles(m,p,p.x,p.y,DIRS[p.tgt]).forEach(([a,b])=>tg.add(b*W+a));
+  let h='';
+  for(let i=0;i<W*W;i++){const x=i%W,y=i/W|0,c=m.t[i];const o=at(m,x,y);
+    const bg=c==='~'?'#3b3442':c==='#'?GRASS[(x+y)%2]:GRASS[(x+y)%2];
+    let inner='';
+    if(c==='#')inner=ROCK;else if(c==='B')inner=BURROW(m.bur[i]);else if(c==='~')inner='<svg viewBox="0 0 40 40"><path d="M0 14q10 6 20 0t20 0M0 26q10 6 20 0t20 0" stroke="#5c5070" stroke-width="2" fill="none"/></svg>';
+    if(o){inner=o.k==='chin'?chinSvg(tdef(o)):PSVG[o.k];
+      inner+=`<div class="hp ${o.k==='chin'?'':'p'}">${Array.from({length:o.max},(_,k)=>`<i class="${k<o.hp?'f':''}"></i>`).join('')}</div>`;
+      if(o.daze)inner+='<span class="tag">dazed</span>';else if(o.coat)inner+='<span class="tag">coated</span>';
+      else if(o.k==='chin'&&o.acted)inner+='<span class="tag">done</span>'}
+    else if(c==='B'&&m.bur[i]>0)inner+=`<div class="hp">${[0,1].map(k=>`<i class="${k<m.bur[i]?'f':''}"></i>`).join('')}</div>`;
+    const sp=m.spawns.find(q=>q.i===i);
+    if(sp&&!o)inner+=`<svg viewBox="0 0 40 40" style="position:absolute;inset:8%;width:84%;height:84%;opacity:.8"><g fill="#3a2414"><ellipse cx="20" cy="25" rx="6" ry="5"/><circle cx="12" cy="16" r="2.6"/><circle cx="18" cy="12" r="2.6"/><circle cx="24" cy="12" r="2.6"/><circle cx="29" cy="16" r="2.6"/></g></svg>`;
+    const cls=['cc',mv.has(i)?'mv':'',ab.has(i)?'ab':'',tg.has(i)?'tg':'',fl.has(i)?'fl':'',s&&s.x===x&&s.y===y?'sel':''].join(' ');
+    h+=`<button class="${cls}" data-i="${i}" style="background:${bg}" aria-label="tile ${x+1},${y+1}">${inner}</button>`}
+  // strike arrows
+  let svg=`<svg class="chSvg" viewBox="0 0 ${W} ${W}"><defs><marker id="ah" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0 0L4 2L0 4z" fill="#e0383e"/></marker></defs>`;
+  for(const p of preds(m)){if(p.tgt==null||p.daze)continue;const T=strikeTiles(m,p,p.x,p.y,DIRS[p.tgt]);if(!T.length)continue;const[a,b]=T[T.length-1];
+    svg+=`<line x1="${p.x+.5}" y1="${p.y+.5}" x2="${a+.5-DIRS[p.tgt][0]*.22}" y2="${b+.5-DIRS[p.tgt][1]*.22}" stroke="#e0383e" stroke-width=".09" marker-end="url(#ah)" opacity=".9"/>`}
+  return`<div class="chB" id="chB">${h}${svg}</div>`;
+}
+function teamHTML(){
+  const tm=team();
+  return`<div class="chTeam">${TEAM0.map(t=>{const c=tm.find(c=>c.id===t.id);const u=M&&M.units.find(u=>u.k==='chin'&&u.id===t.id);
+    const hp=u?u.hp:c.hp,mx=u?u.max:c.max;const st=!c.alive?'out for the week':!u?'—':u.acted?'done':u.moved?'moved':'ready';
+    return`<button class="chT${sel&&u&&sel===u.uid?' on':''}${c.alive?'':' dead'}" data-u="${u?u.uid:''}">${chinSvg(t,!c.alive)}${t.name}<small>${t.role} · ${st}</small><span class="pips">${Array.from({length:mx},(_,k)=>`<i class="${k<hp?'f':''}"></i>`).join('')}</span></button>`}).join('')}</div>`;
+}
+function weekHTML(){
+  return`<div class="chWeek">${DAYN.map((d,k)=>{const r=run.res[k];const cls=r?(r.fallen.length&&!run.team.some(c=>c.alive)&&k===run.res.length-1?'lost':'done'):(k===run.res.length&&k<=dayIdx&&!run.over?'now':'');return`<div class="${cls}" title="${d}">${d.slice(0,2)}${k===6?' ★':''}</div>`}).join('')}</div>`;
+}
+function coach(){
+  const n=sget('trio:chin:coach')||0;if(n>=6||!M||M.phase!=='player')return'';
+  const s=sel&&M.units.find(u=>u.uid===sel);
+  let t;
+  if(M.round===1&&!s&&!chins(M).some(c=>c.moved||c.acted))t='Red stripes show where each predator will strike after your turn. Tap a chinchilla to start.';
+  else if(s&&!act&&!s.moved)t=`Blue tiles: where ${nm(s)} can move. Or tap ${tdef(s).ab} to see what ${nm(s)} can target.`;
+  else if(s&&act)t=`Orange tiles: ${tdef(s).desc}`;
+  else if(chins(M).every(c=>c.acted||c.moved))t='When you are happy with your moves, tap End turn and watch the predators strike.';
+  else t='Pushing a predator moves its strike too. Try making it hit an empty tile or another predator.';
+  return`<div class="chCoach">${t}</div>`;
+}
+function render(){
+  const w=$('wrap');w.style.aspectRatio='auto';
+  if(!run)run=loadRun();
+  if(mode==='practice'&&!prac)prac=sget(PKEY);
+  if(!M){M=mode==='daily'?run.cur:(prac&&prac.cur)}
+  let h=CSS+'<div class="ch">';
+  if(M){
+    const head=mode==='daily'?(M.boss?'Sunday boss: the Great Owl':`Mission ${M.no+1} of 7 · ${DAYN[M.no]}`):'Practice meadow';
+    h+=`<div class="chHd"><span>${head}</span><small>Round ${M.round} of ${M.rounds}</small></div>`;
+    h+=`<div class="chObj">${M.boss?'Defeat the Great Owl, or hold out for 5 rounds. Protect the burrows.':`Protect the burrows for ${M.rounds} rounds. Bonus: ${BONUS[M.bonus].t} (${BONUS[M.bonus].prog(M)}).`}</div>`;
+    h+=coach()+boardHTML();
+    const s=sel&&M.units.find(u=>u.uid===sel);
+    const txt=M.phase==='enemy'?'Predators are striking…':s?(act?`${tdef(s).desc}`:s.moved?`${nm(s)} has moved. Tap ${tdef(s).ab} to act, or pick another chinchilla.`:`${nm(s)} · ${s.hp}/${s.max} health · moves ${s.mv}. Tap a blue tile to move, or ${tdef(s).ab} to act.`):(info||'Tap a chinchilla to move it, or tap anything on the map to learn what it does.');
+    h+=`<div class="chInfo" id="chInfo"></div>`;
+    h+=teamHTML();
+    h+=`<div class="chBtns"><button id="chAb" ${s&&!s.acted&&M.phase==='player'?'':'disabled'}>${s?(act?'Cancel':tdef(s).ab):'Ability'}</button><button id="chUndo" ${hist.length&&M.phase==='player'?'':'disabled'}>Undo</button><button id="chEnd" class="pri" ${M.phase==='player'?'':'disabled'}>End turn</button></div>`;
+    h+=`<div style="display:flex;justify-content:center;margin-top:8px"><button class="chBig" id="chHelp" style="padding:0 16px;min-height:40px;font-size:14px">How to play</button></div>`;
+    w.innerHTML=h+'</div>';$('chInfo').textContent=txt;
+  }else if(mode==='daily'){
+    const no=run.res.length;const last=run.res[no-1];
+    h+=`<div class="chCard"><h3>${run.won?'The herd is safe!':run.over?'The week is over':no?'Mission complete':'Chin Up'}</h3>`;
+    if(last){h+=`<p>${last.boss?(last.owl?'You drove off the Great Owl!':'The Great Owl got away.'):''} ${last.safe} of ${last.total} burrows saved${last.bonus?(last.bonusOk?' · bonus done (team fully healed)':' · bonus missed'):''} · <b>${last.score} points</b>.</p>`;
+      if(last.fallen.length)h+=`<p>${last.fallen.map(id=>TEAM0.find(t=>t.id===id).name).join(' and ')} fell and ${last.fallen.length>1?'are':'is'} out for the rest of the week.</p>`}
+    h+=weekHTML();
+    if(run.pick){h+=`<p><b>Choose an upgrade</b> for the rest of the week:</p><div class="chUp">${run.pick.opts.map((o,k)=>{const n=TEAM0.find(t=>t.id===o.who).name;return`<button data-up="${k}"><b>${UPS[o.k].t} · ${n}</b>${UPS[o.k].d(n)}</button>`}).join('')}</div>`}
+    else if(run.over)h+=`<p>${run.won?'Your chinchillas won the week.':'Your chinchillas need to rest.'} A new week of missions starts Monday. Practice is open anytime.</p>`;
+    else if(no<=dayIdx)h+=`<p>${no<dayIdx?`You have missions to catch up on. Next: ${DAYN[no]}${no===6?' (boss)':''}.`:`Today's mission is ready${no===6?': the Great Owl is coming':''}.`} Injuries carry over between missions.</p><button class="chBig pri" id="chGo" style="width:100%">Start ${no===6?'boss fight':'mission '+(no+1)}</button>`;
+    else h+=`<p>That's today's mission. ${DAYN[no]}'s mission unlocks tomorrow.</p>`;
+    h+='</div>'+teamHTML();
+    h+=`<div style="display:flex;justify-content:center;margin-top:10px"><button class="chBig" id="chHelp" style="padding:0 16px;min-height:40px;font-size:14px">How to play</button></div>`;
+    w.innerHTML=h+'</div>';
+  }else{
+    const l=prac&&prac.last;
+    h+=`<div class="chCard"><h3>Practice meadow</h3><p>${l?`Last practice: ${l.safe} of ${l.total} burrows saved · ${l.score} points. `:''}A fresh herd on a random map. Nothing here affects your week.</p><button class="chBig pri" id="chGo" style="width:100%">Start practice</button></div>`;
+    w.innerHTML=h+'</div>';
+  }
+  bind();
+}
+function bind(){
+  const b=$('chB');if(b)b.onclick=e=>{const c=e.target.closest('[data-i]');if(c)cellTap(+c.dataset.i)};
+  document.querySelectorAll('.chT').forEach(el=>el.onclick=()=>{if(!M||busy||M.phase!=='player')return;const u=M.units.find(u=>u.uid===+el.dataset.u);if(u)selUnit(u)});
+  const g=$('chGo');if(g)g.onclick=startMission;
+  const ab=$('chAb');if(ab)ab.onclick=()=>{act=!act;render()};
+  const un=$('chUndo');if(un)un.onclick=undo;
+  const en=$('chEnd');if(en)en.onclick=()=>{const n=sget('trio:chin:coach')||0;sset('trio:chin:coach',n+1);endTurn()};
+  const hp=$('chHelp');if(hp)hp.onclick=()=>sheet(0);
+  document.querySelectorAll('[data-up]').forEach(el=>el.onclick=()=>applyUp(run.pick.opts[+el.dataset.up]));
+}
+// ---------- first-time instruction sheet ----------
+const PAGES=[
+ ['Chin Up',`<div class="art">${chinSvg(TEAM0[0])}${chinSvg(TEAM0[1])}${chinSvg(TEAM0[2])}</div><p>Foxes, snakes and hawks are hunting the chinchilla burrows. Lead three chinchillas through one mission a day and keep the burrows standing.</p><p>Each mission lasts 4 rounds. Every burrow still standing at the end is a point.</p>`],
+ ['Predators show their strikes',`<div class="art">${PSVG.fox}${PSVG.snake}${PSVG.hawk}</div><p>Before you move, every predator marks where it will strike with a <b style="color:#e0383e">red arrow and striped tiles</b>. Strikes happen after your turn.</p><p><b>Fox:</b> bites the next tile for 1. <b>Snake:</b> spits in a line and hits the first thing in the way for 1. <b>Hawk:</b> flies, and its talons hit the next tile for 2.</p>`],
+ ['Your turn',`<p>Each chinchilla can <b>move</b> (blue tiles), then use its <b>ability</b> (orange tiles), once per round. You can act without moving, but you can't move after acting.</p><p><b>Pebble · Kick:</b> hit a neighbor for 1 and push it away.<br><b>Pip · Bounce:</b> leap 2–3 tiles; everything beside the landing spot gets pushed away.<br><b>Mochi · Dust:</b> daze a predator so it skips its strike, or coat a chinchilla so it ignores the next hit.</p><p>Undo takes back moves until you end the turn.</p>`],
+ ['Pushing is the trick',`<p>A pushed predator <b>takes its strike with it</b>, so a push can make a strike miss, or even hit another predator.</p><p>Anything pushed into a rock, a burrow, the edge of the map or another creature takes 1 damage (and so does what it hit). Predators that can't fly fall into the <b>ravine</b> and are gone. So would a chinchilla.</p><p>Paw prints mark where new predators will arrive next round. Standing there blocks one, but costs 1 health.</p>`],
+ ['The week',`<div class="art">${PSVG.owl}</div><p>Monday through Saturday bring one mission a day, each a little harder. On <b>Sunday</b>, the Great Owl attacks.</p><p>Injuries carry over (everyone heals 1 between missions, or fully if you complete the bonus goal). A chinchilla that falls is <b>out for the rest of the week</b>. After each mission, pick an upgrade.</p><p>Missed a day? You can catch up on earlier missions in order. Practice is always open.</p>`]];
+function sheet(p){
+  let el=document.getElementById('chSheet');if(!el){el=document.createElement('div');el.id='chSheet';el.className='chSheet';document.body.appendChild(el)}
+  const[t,body]=PAGES[p];
+  el.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${t}"><h2>${t}</h2>${body}<div class="nav"><button id="shB">${p?'Back':'Skip'}</button><span>${p+1} / ${PAGES.length}</span><button class="pri" id="shN">${p<PAGES.length-1?'Next':'Let\'s go'}</button></div></div>`;
+  const close=()=>{el.remove();sset('trio:chin:seen',1)};
+  document.getElementById('shB').onclick=()=>p?sheet(p-1):close();
+  document.getElementById('shN').onclick=()=>p<PAGES.length-1?sheet(p+1):close();
+}
+function show(m){if(m!==mode){mode=m;M=null;sel=null;act=false;hist=[];info=''}if(!sget('trio:chin:seen'))sheet(0);render()}
+return{show,_dbg:()=>({M,run,prac,busy,mode})};
+})();
+window.__chin=Chin;
+
 // ===== family scoreboard (Supabase) =====
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MONTH=TODAY.slice(0,7);
 const PMONTH=(()=>{const d=new Date(now.getFullYear(),now.getMonth()-1,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)})();
-const SHORT={stars:'Stars',halves:'Halves',trail:'Trail',glow:'Glow',tumble:'Tumble'};
+const SHORT={stars:'Stars',halves:'Halves',trail:'Trail',glow:'Glow',tumble:'Tumble',chin:'Chin'};
+const better=(g,a,b)=>g==='chin'?a>b:a<b;const showV=(g,s)=>g==='chin'?s+' pts':fmt(s);
 const CFG=window.DAILY_FIVE||{};
 let SB=null;try{if(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase)SB=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:false}})}catch(e){}
 let ME=store.get('trio:pid');if(!ME){ME=(crypto.randomUUID?crypto.randomUUID():'p'+Math.random().toString(36).slice(2)+Date.now().toString(36));store.set('trio:pid',ME)}
@@ -724,16 +1130,16 @@ function renderSB(){
   const ent={};for(const r of rowsCache)ent[r.player_id+'|'+r.date+'|'+r.game]={s:r.secs,h:r.hints};
   const get=(i,d,g)=>ent[i+'|'+d+'|'+g];
   let t='<table><thead><tr><th>Today</th>'+ORDER.map(g=>`<th>${SHORT[g]}</th>`).join('')+'</tr></thead><tbody>';
-  const best={};for(const g of ORDER){let b=Infinity;for(const i of ids){const r=get(i,TODAY,g);if(r&&r.s<b)b=r.s}best[g]=b}
+  const best={};for(const g of ORDER){let b=null;for(const i of ids){const r=get(i,TODAY,g);if(r&&(b===null||better(g,r.s,b)))b=r.s}best[g]=b}
   for(const i of ids){t+=`<tr><td>${esc(nm(i))}</td>`+ORDER.map(g=>{const r=get(i,TODAY,g);if(!r)return'<td>–</td>';
-    return`<td class="${r.s===best[g]&&ids.length>1?'best':''}">${fmt(r.s)}${r.h?'<span class="h"> h</span>':''}</td>`}).join('')+'</tr>'}
+    return`<td class="${r.s===best[g]&&ids.length>1?'best':''}">${showV(g,r.s)}${r.h?'<span class="h"> h</span>':''}</td>`}).join('')+'</tr>'}
   t+='</tbody></table>';
   const wins={},solved={},streak={};const keys=new Set(rowsCache.filter(r=>r.date.slice(0,7)===MONTH).map(r=>r.date+'|'+r.game));
-  for(const k of keys){const[d,g]=k.split('|');let b=Infinity;const hit=ids.filter(i=>get(i,d,g));if(hit.length<2)continue;for(const i of hit)b=Math.min(b,get(i,d,g).s);hit.forEach(i=>{if(get(i,d,g).s===b)wins[i]=(wins[i]||0)+1})}
+  for(const k of keys){const[d,g]=k.split('|');const hit=ids.filter(i=>get(i,d,g));if(hit.length<2)continue;let b=get(hit[0],d,g).s;for(const i of hit)if(better(g,get(i,d,g).s,b))b=get(i,d,g).s;hit.forEach(i=>{if(get(i,d,g).s===b)wins[i]=(wins[i]||0)+1})}
   const ds=x=>x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate());
   for(const i of ids){const mine=rowsCache.filter(r=>r.player_id===i);solved[i]=mine.filter(r=>r.date.slice(0,7)===MONTH).length;
     const days=new Set(mine.map(r=>r.date));let d=new Date(now.getFullYear(),now.getMonth(),now.getDate());if(!days.has(ds(d)))d.setDate(d.getDate()-1);let n=0;while(days.has(ds(d))){n++;d.setDate(d.getDate()-1)}streak[i]=n}
-  t+='<table><thead><tr><th>This month</th><th>Fastest</th><th>Solved</th><th>Day streak</th></tr></thead><tbody>'+
+  t+='<table><thead><tr><th>This month</th><th>Wins</th><th>Solved</th><th>Day streak</th></tr></thead><tbody>'+
     ids.slice().sort((a,b)=>(wins[b]||0)-(wins[a]||0)).map(i=>`<tr><td>${esc(nm(i))}</td><td>${wins[i]||0}</td><td>${solved[i]}</td><td>${streak[i]}</td></tr>`).join('')+'</tbody></table>';
   t+=`<p class="note">Playing as <b>${esc(myName()||'?')}</b> · <a href="#" id="rename">change name</a></p>`;
   $('sbBody').innerHTML=t;const rn=$('rename');if(rn)rn.onclick=ev=>{ev.preventDefault();askName(true)};
@@ -757,7 +1163,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadSB()})
 
 renderTabs();show();
 // prebuild other games' daily puzzles in background
-setTimeout(()=>ORDER.forEach(g=>{if(!S[g])load(g,'daily')}),400);
+setTimeout(()=>ORDER.forEach(g=>{if(g!=='chin'&&!S[g])load(g,'daily')}),400);
+window.addEventListener('chin-done',()=>{renderTabs();recordResult()});
 }
 </script>
 </body></html>

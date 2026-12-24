@@ -3,7 +3,7 @@ create table if not exists public.results (
   player_id   text not null,
   player_name text not null check (char_length(player_name) between 1 and 24),
   date        text not null check (date ~ '^\d{4}-\d{2}-\d{2}$'),
-  game        text not null check (game in ('stars','halves','trail','glow','tumble')),
+  game        text not null check (game in ('stars','halves','trail','glow','tumble','chin')),
   secs        integer not null check (secs >= 0 and secs < 86400),
   hints       integer not null default 0 check (hints >= 0 and hints < 1000),
   created_at  timestamptz not null default now(),
