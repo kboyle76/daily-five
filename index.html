@@ -490,8 +490,8 @@ function load(g,m,fresh){
   },30);
 }
 function show(){
-  const isChin=cur==='chin';$('timer').style.visibility=isChin?'hidden':'';document.querySelector('.ctr').style.display=isChin?'none':'';$('rules').style.display=isChin?'none':'';
-  if(isChin){$('sub').textContent='Defend the burrows · one mission a day, boss on Sunday';Chin.show(mode);renderTabs();renderStats();return}
+  const isChin=cur==='chin';$('timer').style.visibility=isChin?'hidden':'';document.querySelector('.ctr').style.display=isChin?'none':'';$('stats').style.display=isChin?'none':'';document.body.classList.toggle('chinOn',isChin);if(!isChin)Chin.leave();$('rules').style.display=isChin?'none':'';
+  if(isChin){$('sub').textContent='One mission a day, boss on Sunday';Chin.show(mode);renderTabs();renderStats();return}
   $('wrap').style.aspectRatio='';
   const o=S[cur];if(!o||o.mode!==mode){load(cur,mode);return}
   $('rulesBody').innerHTML=GAMES[cur].rules;
@@ -740,14 +740,19 @@ const PSVG={
  snake:`<svg viewBox="0 0 40 40"><circle cx="20" cy="24" r="12" fill="none" stroke="#4f9a3a" stroke-width="6"/><circle cx="20" cy="24" r="5" fill="#4f9a3a"/><ellipse cx="29" cy="11" rx="7" ry="5.5" fill="#5fb547"/><circle cx="31" cy="9.5" r="1.6" fill="#ffe14d"/><circle cx="31.3" cy="9.5" r=".7" fill="#14161b"/><path d="M35 13l4 1.5-4 1" stroke="#e0383e" stroke-width="1.2" fill="none"/></svg>`,
  hawk:`<svg viewBox="0 0 40 40"><path d="M2 14q9-2 18 8q9-10 18-8-8 4-12 12h-12q-4-8-12-12z" fill="#7a4e2d"/><path d="M14 26h12l-2 8h-8z" fill="#c9a27a"/><circle cx="20" cy="18" r="6" fill="#efe3cf"/><circle cx="17.8" cy="17" r="1.6" fill="#14161b"/><circle cx="22.2" cy="17" r="1.6" fill="#14161b"/><path d="M19 20l1 3 1-3z" fill="#f2b705"/></svg>`,
  owl:`<svg viewBox="0 0 40 40"><path d="M7 7l6 6M33 7l-6 6" stroke="#4a3220" stroke-width="3" stroke-linecap="round"/><ellipse cx="20" cy="23" rx="15" ry="15" fill="#6b4a2f"/><ellipse cx="20" cy="28" rx="9" ry="9" fill="#c9a27a"/><circle cx="13.5" cy="18" r="6" fill="#ffd23f"/><circle cx="26.5" cy="18" r="6" fill="#ffd23f"/><circle cx="13.5" cy="18" r="3" fill="#14161b"/><circle cx="26.5" cy="18" r="3" fill="#14161b"/><path d="M18 23l2 4 2-4z" fill="#3a2614"/></svg>`};
-const BURROW=hp=>`<svg viewBox="0 0 40 40"><path d="M3 34q17-30 34 0z" fill="${hp>0?'#a0703f':'#6e5a48'}"/><ellipse cx="20" cy="31" rx="8" ry="6" fill="${hp>0?'#3a2414':'#5b4a3b'}"/>${hp>0?'<circle cx="17" cy="30" r="1.2" fill="#ffe14d"/><circle cx="23" cy="30" r="1.2" fill="#ffe14d"/>':'<path d="M10 22l20 10M12 33l16-12" stroke="#3a2a1c" stroke-width="2"/>'}</svg>`;
 const ROCK=`<svg viewBox="0 0 40 40"><path d="M5 33l5-16 10-8 11 5 5 19z" fill="#8a8d96"/><path d="M10 17l10-8 11 5-9 5z" fill="#a9acb5"/></svg>`;
+
+// ---------- event log: every mechanic reports what it did, with a snapshot of the board after it ----------
+let EV=null;
+const snap=m=>({t:m.t,units:clone(m.units),bur:{...m.bur},spawns:clone(m.spawns)});
+const emit=(m,e)=>{if(EV){e.after=snap(m);EV.push(e)}};
+const capture=fn=>{const o=EV;EV=[];try{fn();return EV}finally{EV=o}};
 
 // ---------- run (week) state ----------
 const RKEY='trio:chin:run:'+WEEK,PKEY='trio:chin:practice';
 function newTeam(){return TEAM0.map(t=>({id:t.id,hp:t.max,max:t.max,move:t.move,alive:true,ups:[]}))}
 function loadRun(){let r=sget(RKEY);if(!r)r={week:WEEK,team:newTeam(),res:[],cur:null,pick:null,over:false,won:false};return r}
-let run=null,prac=null,M=null,mode='daily',hist=[],sel=null,act=false,busy=false,info='',flash=null;
+let run=null,prac=null,M=null,mode='daily',hist=[],sel=null,act=false,busy=false,info='';
 const saveAll=()=>{if(mode==='daily'){run.cur=M;sset(RKEY,run)}else{prac.cur=M;sset(PKEY,prac)}};
 
 // ---------- mission generation ----------
@@ -784,13 +789,14 @@ const tile=(m,x,y)=>inb(x,y)?m.t[y*W+x]:'X';
 const isBur=(m,x,y)=>tile(m,x,y)==='B'&&m.bur[y*W+x]>0;
 // walkable for ground: '.' or destroyed burrow rubble
 const walk=(m,x,y)=>{const c=tile(m,x,y);return c==='.'||(c==='B'&&!(m.bur[y*W+x]>0))};
-function reach(m,u){ // tiles a unit can end its move on
+function reach(m,u,par){ // tiles a unit can end its move on
   const fly=u.fly,res=[],seen=new Set([u.y*W+u.x]);let fr=[[u.x,u.y]];
   for(let s=0;s<u.mv;s++){const nf=[];for(const[x,y]of fr)for(const[dx,dy]of DIRS){const a=x+dx,b=y+dy;if(!inb(a,b)||seen.has(b*W+a))continue;
-    const o=at(m,a,b);if(fly){const c=tile(m,a,b);seen.add(b*W+a);nf.push([a,b]);if(!o&&(c==='.'||c==='~'||(c==='B'&&!isBur(m,a,b))))res.push([a,b])}
-    else{if(!walk(m,a,b))continue;if(o&&(o.k==='chin')!==(u.k==='chin'))continue;seen.add(b*W+a);nf.push([a,b]);if(!o)res.push([a,b])}}fr=nf}
+    const o=at(m,a,b);if(fly){const c=tile(m,a,b);seen.add(b*W+a);if(par)par[b*W+a]=y*W+x;nf.push([a,b]);if(!o&&(c==='.'||c==='~'||(c==='B'&&!isBur(m,a,b))))res.push([a,b])}
+    else{if(!walk(m,a,b))continue;if(o&&(o.k==='chin')!==(u.k==='chin'))continue;seen.add(b*W+a);if(par)par[b*W+a]=y*W+x;nf.push([a,b]);if(!o)res.push([a,b])}}fr=nf}
   return res;
 }
+function pathTo(m,u,x,y){const par={};reach(m,u,par);const p=[[x,y]];let k=y*W+x;while(k!==u.y*W+u.x&&par[k]!=null){k=par[k];p.unshift([k%W,k/W|0])}return p}
 // tiles hit by a predator strike from (x,y) in dir d
 function strikeTiles(m,p,x,y,d){
   const[dx,dy]=d;
@@ -809,7 +815,7 @@ function planEnemies(m,move){
         s-=.5*(db===99?0:db)+.2*(dc===99?0:dc);s-=(Math.abs(cx-ox)+Math.abs(cy-oy))*.01;s-=di*.001;
         if(!best||s>best.s)best={s,x:cx,y:cy,di}}
       p.x=ox;p.y=oy}
-    p.x=best.x;p.y=best.y;p.tgt=best.di;
+    const path=EV?pathTo(m,p,best.x,best.y):null;p.x=best.x;p.y=best.y;p.tgt=best.di;if(move)emit(m,{t:'move',uid:p.uid,n:nm(p),path,di:best.di});
   }
 }
 function chooseSpawns(m){
@@ -821,20 +827,21 @@ function chooseSpawns(m){
 
 // ---------- effects ----------
 function hurt(m,u,d,why){
-  if(u.k==='chin'){if(u.coat){u.coat=false;m.log.push(`${nm(u)}'s dust coat blocked the hit`);return}m.hurt=true}
-  u.hp-=d;if(u.hp<=0)kill(m,u,why)}
+  if(u.k==='chin'){if(u.coat){u.coat=false;m.log.push(`${nm(u)}'s dust coat blocked the hit`);emit(m,{t:'block',uid:u.uid,n:nm(u),x:u.x,y:u.y});return}m.hurt=true}
+  u.hp-=d;emit(m,{t:'dmg',uid:u.uid,k:u.k,n:nm(u),x:u.x,y:u.y,d,hp:Math.max(0,u.hp)});if(u.hp<=0)kill(m,u,why)}
 function kill(m,u,why){m.units=m.units.filter(v=>v!==u);
-  if(u.k==='chin'){m.log.push(`${nm(u)} fell${why?' '+why:''}!`)}else{m.kills++;if(u.k==='owl')m.owlDead=true;m.log.push(`${PRED[u.k].name} defeated${why?' '+why:''}`)}}
+  if(u.k==='chin'){m.hurt=true;m.log.push(`${nm(u)} fell${why?' '+why:''}!`)}else{m.kills++;if(u.k==='owl')m.owlDead=true;m.log.push(`${PRED[u.k].name} defeated${why?' '+why:''}`)}
+  emit(m,{t:why==='into the ravine'?'fall':'kill',uid:u.uid,k:u.k,n:nm(u),x:u.x,y:u.y})}
 function hitTile(m,a,b,d){
-  if(isBur(m,a,b)){m.bur[b*W+a]=Math.max(0,m.bur[b*W+a]-d);if(!m.bur[b*W+a])m.log.push('A burrow collapsed!');return}
+  if(isBur(m,a,b)){const i=b*W+a;m.bur[i]=Math.max(0,m.bur[i]-d);if(!m.bur[i])m.log.push('A burrow collapsed!');emit(m,{t:'bdmg',i,x:a,y:b,d,hp:m.bur[i]});return}
   const o=at(m,a,b);if(o)hurt(m,o,d);
 }
-function push(m,u,[dx,dy],dmgFirst){
-  const a=u.x+dx,b=u.y+dy;
-  if(!inb(a,b)||tile(m,a,b)==='#'){hurt(m,u,1,'from the bump');return}
-  if(isBur(m,a,b)){hurt(m,u,1,'from the bump');hitTile(m,a,b,1);return}
-  const o=at(m,a,b);if(o){hurt(m,u,1,'from the bump');if(m.units.includes(o))hurt(m,o,1,'from the bump');return}
-  u.x=a;u.y=b;
+function push(m,u,[dx,dy]){
+  const a=u.x+dx,b=u.y+dy;const bump=into=>emit(m,{t:'bump',uid:u.uid,n:nm(u),x:u.x,y:u.y,dx,dy,into});
+  if(!inb(a,b)||tile(m,a,b)==='#'){bump(inb(a,b)?'the rock':'the edge of the map');hurt(m,u,1,'from the bump');return}
+  if(isBur(m,a,b)){bump('the burrow');hurt(m,u,1,'from the bump');hitTile(m,a,b,1);return}
+  const o=at(m,a,b);if(o){bump(nm(o));hurt(m,u,1,'from the bump');if(m.units.includes(o))hurt(m,o,1,'from the bump');return}
+  const from=[u.x,u.y];u.x=a;u.y=b;emit(m,{t:'push',uid:u.uid,k:u.k,n:nm(u),from,to:[a,b],dx,dy});
   if(tile(m,a,b)==='~'&&!u.fly){if(u.k!=='chin')m.rk++;kill(m,u,'into the ravine')}
 }
 const nm=u=>u.k==='chin'?TEAM0.find(t=>t.id===u.id).name:PRED[u.k].name;
@@ -843,6 +850,10 @@ const hasUp=(u,k)=>{const c=team().find(c=>c.id===u.id);return c&&c.ups.includes
 const team=()=>mode==='daily'?run.team:prac.team;
 
 // ---------- player abilities ----------
+function abRange(m,u){ // every tile the ability could reach, target or not
+  const R=u.id==='pebble'?[1]:u.id==='pip'?[2,3]:hasUp(u,'dust5')?[1,2,3,4,5]:[1,2,3];
+  return DIRS.flatMap(([dx,dy])=>R.map(r=>[u.x+dx*r,u.y+dy*r])).filter(([a,b])=>inb(a,b));
+}
 function abTargets(m,u){
   const out=[];
   if(u.id==='pebble'){for(const[dx,dy]of DIRS){const o=at(m,u.x+dx,u.y+dy);if(o)out.push([u.x+dx,u.y+dy])}}
@@ -851,42 +862,39 @@ function abTargets(m,u){
   return out;
 }
 function doAbility(m,u,a,b){
-  if(u.id==='pebble'){const o=at(m,a,b);const d=[Math.sign(a-u.x),Math.sign(b-u.y)];hurt(m,o,hasUp(u,'kick2')?2:1);if(m.units.includes(o))push(m,o,d)}
-  if(u.id==='pip'){u.x=a;u.y=b;const big=hasUp(u,'bounce1');
+  if(u.id==='pebble'){const o=at(m,a,b);const d=[Math.sign(a-u.x),Math.sign(b-u.y)];emit(m,{t:'kick',uid:u.uid,x:u.x,y:u.y,dx:d[0],dy:d[1]});hurt(m,o,hasUp(u,'kick2')?2:1);if(m.units.includes(o))push(m,o,d)}
+  if(u.id==='pip'){const from=[u.x,u.y];u.x=a;u.y=b;emit(m,{t:'leap',uid:u.uid,from,to:[a,b]});const big=hasUp(u,'bounce1');
     for(const d of DIRS){const o=at(m,a+d[0],b+d[1]);if(!o)continue;if(big)hurt(m,o,1);if(m.units.includes(o))push(m,o,d)}}
-  if(u.id==='mochi'){const o=at(m,a,b);if(o.k==='chin')o.coat=true;else o.daze=true}
+  if(u.id==='mochi'){const o=at(m,a,b);if(o.k==='chin')o.coat=true;else o.daze=true;emit(m,{t:'dust',uid:u.uid,x:u.x,y:u.y,tx:a,ty:b,tu:o.uid,n:nm(o),coat:o.k==='chin'})}
   u.acted=true;u.moved=true;
 }
 
-// ---------- turn flow ----------
+// ---------- turn flow (pure: changes the mission, reports events) ----------
 function chins(m){return m.units.filter(u=>u.k==='chin')}
 function preds(m){return m.units.filter(u=>u.k!=='chin')}
-function endTurn(){
-  if(busy||M.phase!=='player')return;busy=true;sel=null;act=false;M.phase='enemy';hist=[];
-  const order=preds(M).map(p=>p.uid);let k=0;
-  const step=()=>{
-    while(k<order.length){const id=order[k++];const p=M.units.find(u=>u.uid===id);if(!p||p.daze||p.tgt==null)continue;
-      flash=strikeTiles(M,p,p.x,p.y,DIRS[p.tgt]).map(([a,b])=>b*W+a).concat([p.y*W+p.x]);render();
-      setTimeout(()=>{for(const[a,b,d]of strikeTiles(M,p,p.x,p.y,DIRS[p.tgt]))hitTile(M,a,b,d);flash=null;render();setTimeout(step,260)},420);return}
-    afterAttacks()};
-  step();
+function strikePhase(m){
+  const order=preds(m).map((p,k)=>{p.ord=k+1;return{uid:p.uid,ord:k+1,n:nm(p)}});
+  for(const o of order){const p=m.units.find(u=>u.uid===o.uid);
+    if(!p){emit(m,{t:'gone',...o});continue}
+    if(p.daze||p.tgt==null){p.tgt=null;emit(m,{t:'skip',...o,x:p.x,y:p.y});continue}
+    const di=p.tgt,T=strikeTiles(m,p,p.x,p.y,DIRS[di]);p.tgt=null;
+    emit(m,{t:'strike',...o,k:p.k,x:p.x,y:p.y,di,T});
+    for(const[a,b,d]of T)hitTile(m,a,b,d)}
 }
-function afterAttacks(){
-  const m=M;chins(m).forEach(c=>c.coat=false);
-  if(!chins(m).length||m.owlDead||m.round>=m.rounds){finish();return}
-  m.round++;
-  for(const s of m.spawns){const x=s.i%W,y=s.i/W|0,o=at(m,x,y);
-    if(o){if(o.k==='chin'){hurt(m,o,1,'blocking a predator');m.log.push(`${nm(o)} blocked a ${PRED[s.k].name.toLowerCase()} from arriving`)}continue}
-    if(!walk(m,x,y))continue;m.units.push(mkPred(s.k,s.i,m.uid++))}
-  preds(m).forEach(p=>p.daze=false);
+function endRound(m){ // true when the mission is over
+  chins(m).forEach(c=>c.coat=false);
+  if(!chins(m).length||m.owlDead||m.round>=m.rounds)return true;
+  m.round++;const sp=m.spawns;
+  while(sp.length){const s=sp.shift(),x=s.i%W,y=s.i/W|0,o=at(m,x,y);
+    if(o){if(o.k==='chin'){emit(m,{t:'noSpawn',x,y,uid:o.uid});hurt(m,o,1,'blocking a predator');m.log.push(`${nm(o)} blocked a ${PRED[s.k].name.toLowerCase()} from arriving`)}continue}
+    if(!walk(m,x,y))continue;const p=mkPred(s.k,s.i,m.uid++);m.units.push(p);emit(m,{t:'spawn',uid:p.uid,n:nm(p),x,y})}
+  preds(m).forEach(p=>{p.daze=false;delete p.ord});
   planEnemies(m,true);chooseSpawns(m);
   chins(m).forEach(c=>{c.moved=false;c.acted=false});
-  m.phase='player';busy=false;
-  if(!chins(m).length){finish();return}
-  saveAll();render();
+  return!chins(m).length;
 }
-function finish(){
-  const m=M;m.ended=true;m.phase='done';busy=false;
+function finishData(m){
+  m.ended=true;m.phase='done';
   const safe=bStanding(m),bonusOk=m.bonus?BONUS[m.bonus].ok(m):false;
   const score=safe+(bonusOk?1:0)+(m.boss&&m.owlDead?3:0);
   const tm=team();const fallen=[];
@@ -902,7 +910,6 @@ function finish(){
     sset('trio:save:'+res.date+':chin',{seed:'chin',st:null,el:score,done:true,hints:0});
     try{window.dispatchEvent(new CustomEvent('chin-done'))}catch(e){}
   }else{prac.last=res;prac.cur=null;sset(PKEY,prac)}
-  M=null;render();
 }
 function upgradeOpts(r,no){
   const rng=makeRng(WEEK+'|up'+no);const alive=r.team.filter(c=>c.alive);const opts=[];
@@ -910,147 +917,367 @@ function upgradeOpts(r,no){
   return shuffle(rng,opts).slice(0,2);
 }
 function applyUp(o){const c=run.team.find(c=>c.id===o.who);if(o.k==='hp'){c.max++;c.hp=Math.min(c.max,c.hp+1)}else if(o.k==='move'){c.move++}c.ups.push(o.k);run.pick=null;sset(RKEY,run);render()}
-
-// ---------- UI ----------
 function startMission(){
   if(mode==='daily'){const no=run.res.length;M=genMission('chin|'+WEEK+'|'+no,no,run.team)}
   else{prac={team:newTeam(),cur:null,last:null};const no=ri(Math.random,6);M=genMission('chinp|'+Math.random(),Math.min(no,4),prac.team)}
-  hist=[];sel=null;act=false;saveAll();render();
+  hist=[];sel=null;act=false;PV=null;info='';saveAll();render();
 }
-function selUnit(u){sel=u?u.uid:null;act=false;render()}
-function cellTap(i){
-  if(busy||!M||M.phase!=='player')return;const x=i%W,y=i/W|0;const o=at(M,x,y);
-  const s=sel&&M.units.find(u=>u.uid===sel);
-  if(s){
-    if(act&&abTargets(M,s).some(([a,b])=>a===x&&b===y)){hist.push(clone(M));doAbility(M,s,x,y);act=false;if(!M.units.includes(s)||s.acted)sel=null;info=explainLast();checkEarlyEnd();saveAll();render();return}
-    if(!act&&!s.moved&&!s.acted&&reach(M,s).some(([a,b])=>a===x&&b===y)){hist.push(clone(M));s.x=x;s.y=y;s.moved=true;saveAll();render();return}
+
+// ---------- what-if: run the real rules on a copy ----------
+let PV=null,FOC=null,VW=null,TOK=0,FF=false,touch=false;
+const dirName=(dx,dy)=>dx>0?'right':dx<0?'left':dy>0?'down':'up';
+const selU=()=>sel&&M&&M.units.find(u=>u.uid===sel);
+const canMove=(s,i)=>s&&!act&&!s.moved&&!s.acted&&reach(M,s).some(([a,b])=>b*W+a===i);
+const canHit=(s,i)=>s&&act&&!s.acted&&abTargets(M,s).some(([a,b])=>b*W+a===i);
+function whatIf(i){
+  const s=selU();if(!s||busy||M.phase!=='player')return null;const x=i%W,y=i/W|0,mv=canMove(s,i);if(!mv&&!canHit(s,i))return null;
+  const m=clone(M),u=m.units.find(v=>v.uid===s.uid);
+  const ev=capture(()=>{if(mv){const path=pathTo(m,u,x,y);u.x=x;u.y=y;emit(m,{t:'move',uid:u.uid,n:nm(u),path,mine:true})}else doAbility(m,u,x,y)});
+  return{i,kind:mv?'move':'ability',m,ev};
+}
+// what every strike will do, in order, if the turn ended with the board as it is in m
+function forecast(m){
+  const c=clone(m),ev=capture(()=>strikePhase(c)),by={};let cur=null;
+  for(const e of ev){
+    if(e.t==='strike')cur=by[e.uid]={cls:'meh',parts:[],n:e.ord};
+    else if(e.t==='skip'){by[e.uid]={cls:'meh',parts:['dazed, skips'],off:true};cur=null}
+    else if(e.t==='gone'){by[e.uid]={cls:'good',parts:['defeated before it can strike'],off:true};cur=null}
+    else if(cur){
+      if(e.t==='bdmg'){cur.cls='bad';cur.parts.push(e.hp?`burrow −${e.d}`:'burrow collapses')}
+      if(e.t==='dmg'){if(e.k==='chin')cur.cls='bad';else if(cur.cls!=='bad')cur.cls='good';cur.parts.push(`${e.n} −${e.d}`)}
+      if(e.t==='block')cur.parts.push(`${e.n}'s coat blocks it`);
+      if(e.t==='kill')cur.parts[cur.parts.length-1]+=e.k==='chin'?' (falls!)':' (defeated)'}
   }
-  if(o&&o.k==='chin'){selUnit(o);return}
-  sel=null;act=false;
-  if(o)info=`${PRED[o.k].name} · ${o.hp}/${o.max} health · ${PRED[o.k].desc}.${o.daze?' Dazed: it will skip its strike.':o.tgt!=null?' Its target is marked in red.':''}`;
-  else if(isBur(M,x,y))info=`Burrow full of kits · ${M.bur[i]}/2 strength left. Keep predators off it.`;
-  else if(M.spawns.some(s=>s.i===i))info='Paw prints: a predator arrives here next round. A chinchilla standing here blocks it but takes 1 damage.';
-  else if(tile(M,x,y)==='~')info='Ravine: predators that can\'t fly fall in if pushed here. So do chinchillas.';
-  else if(tile(M,x,y)==='#')info='Rock: anything pushed into it takes 1 damage.';
-  else info='';
-  render();
+  for(const k in by)if(!by[k].parts.length)by[k].parts.push('hits nothing');
+  return{m:c,by};
 }
-function checkEarlyEnd(){if(M&&(M.owlDead||!chins(M).length)){busy=true;setTimeout(()=>{busy=false;finish()},500)}}
-function explainLast(){return M.log.length?M.log[M.log.length-1]:''}
-function undo(){if(busy||!hist.length)return;M=hist.pop();sel=null;act=false;info='';saveAll();render()}
+// group an action's events into one line per creature or burrow
+function summarize(ev,base){
+  const L=new Map();const g=(k,n,x,y)=>{if(!L.has(k))L.set(k,{n,parts:[],tot:0,x,y});return L.get(k)};
+  for(const e of ev){
+    if(e.t==='push'){const r=g(e.uid,e.n);r.parts.push('pushed '+dirName(e.dx,e.dy));r.x=e.to[0];r.y=e.to[1]}
+    if(e.t==='bump'){const r=g(e.uid,e.n,e.x,e.y);r.parts.push('bumps '+e.into);r.x=e.x;r.y=e.y}
+    if(e.t==='dmg'){const r=g(e.uid,e.n,e.x,e.y);r.tot+=e.d;r.hp=e.hp;r.x=e.x;r.y=e.y}
+    if(e.t==='bdmg'){const r=g('b'+e.i,'Burrow',e.x,e.y);r.tot+=e.d;r.hp=e.hp;r.bur=true;if(!e.hp)r.end='collapses'}
+    if(e.t==='block'){const r=g(e.uid,e.n,e.x,e.y);r.parts.push('coat blocks the hit');r.tag='blocked'}
+    if(e.t==='fall'){const r=g(e.uid,e.n,e.x,e.y);r.end='falls into the ravine';r.tag='Falls!'}
+    if(e.t==='kill'){const r=g(e.uid,e.n,e.x,e.y);r.end=e.k==='chin'?'falls':'defeated';r.tag=e.k==='chin'?'Down!':'Defeated'}
+    if(e.t==='dust'){const r=g(e.tu,e.n,e.tx,e.ty);r.parts.push(e.coat?'coated, ignores its next hit':'dazed, skips its strike');r.tag=e.coat?'Coated':'Dazed'}
+  }
+  return[...L].map(([k,r])=>{const u=base.units.find(u=>u.uid===k);r.key=k;r.bad=!!(r.bur||u&&u.k==='chin'&&(r.tot||r.end));
+    r.txt=r.n+': '+r.parts.concat(r.tot?[`−${r.tot} health${r.end?'':` (${r.hp} left)`}`]:[],r.end||[]).join(', ');return r});
+}
+
+// ---------- art for the ground ----------
+function ravSvg(t,x,y){const o=(a,b)=>!inb(a,b)||t[b*W+a]!=='~';let s='<rect width="40" height="40" fill="#120d18"/>';
+  if(o(x,y-1))s+='<path d="M0 0H40V15L34 19 28 14 21 20 13 15 6 19 0 14z" fill="#6d4527"/><path d="M0 7l8 2 10-3 11 3 11-2" stroke="#4c2e19" stroke-width="2" fill="none"/><path d="M0 0H40V3L30 5 19 3 9 5 0 3z" fill="#d9a55f"/>';
+  if(o(x-1,y))s+='<path d="M0 0H7L5 9 8 17 5 25 8 33 6 40H0z" fill="#53331d"/><path d="M0 0H3L2 12 3.500 24 2 40H0z" fill="#d9a55f"/>';
+  if(o(x+1,y))s+='<path d="M40 0H33L35 9 32 17 35 25 32 33 34 40H40z" fill="#53331d"/><path d="M40 0H37L38 12 36.500 24 38 40H40z" fill="#d9a55f"/>';
+  if(o(x,y+1))s+='<path d="M0 40V36L8 34 17 37 26 34 34 36 40 34V40z" fill="#d9a55f"/>';
+  return`<svg class="full" viewBox="0 0 40 40" preserveAspectRatio="none">${s}<path d="M15 23l5 4 5-4M15 29l5 4 5-4" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="2" stroke-linecap="round"/></svg>`}
+const BUR=hp=>hp>0?`<svg viewBox="0 0 40 40"><path d="M29 14V3" stroke="#5a3a20" stroke-width="1.600"/><path d="M29 3l9 3-9 4z" fill="#e0383e"/><path d="M1 37Q3 11 20 10 37 11 39 37z" fill="#a8683a"/><path d="M5 26q2-10 10-13M35 27q-1-7-5-11" stroke="#c98a55" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M8 37V27a12 12 0 0 1 24 0V37z" fill="#5a3a20"/><path d="M11 37V28a9 9 0 0 1 18 0V37z" fill="#ffd98a"/><circle cx="15.500" cy="24.500" r="3.200" fill="#b9bcc4"/><circle cx="24.500" cy="24.500" r="3.200" fill="#b9bcc4"/><circle cx="15.500" cy="24.500" r="1.700" fill="#f3b6c2"/><circle cx="24.500" cy="24.500" r="1.700" fill="#f3b6c2"/><path d="M13 37V32a7 6 0 0 1 14 0V37z" fill="#b9bcc4"/><circle cx="17.500" cy="31" r="1.300" fill="#14161b"/><circle cx="22.500" cy="31" r="1.300" fill="#14161b"/><ellipse cx="20" cy="33.500" rx="1.200" ry=".8" fill="#e58aa0"/>${hp<2?'<path d="M8 20l5 4-3 4M31 15l-2 5 5 3" stroke="#2c1a0e" stroke-width="1.600" fill="none"/>':''}</svg>`
+ :`<svg viewBox="0 0 40 40"><path d="M2 37q5-9 12-7 5-7 12-1 8-2 12 8z" fill="#7d5a3e"/><path d="M8 31l14-9M17 34l15-12M12 23l8 11" stroke="#4a2f1b" stroke-width="3" stroke-linecap="round"/></svg>`;
+const PAW='<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff" fill-opacity=".45" stroke="#7a1f22" stroke-width="1.500" stroke-dasharray="4 3"/><g fill="#7a1f22"><ellipse cx="20" cy="26" rx="6.500" ry="5"/><circle cx="11.500" cy="18" r="2.700"/><circle cx="17" cy="13" r="2.700"/><circle cx="23.500" cy="13" r="2.700"/><circle cx="28.500" cy="18" r="2.700"/></g></svg>';
 
 const CSS=`<style>
-.ch{width:min(100%,460px);margin:0 auto}
-.chHd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:800;margin-bottom:4px}
+body.chinOn .wrap{width:100%}
+@media(min-width:900px){.chG .chInfo{margin-top:3px}body.chinOn main{max-width:940px}.chG{display:grid;grid-template-columns:520px minmax(0,1fr);gap:20px;align-items:start}}
+.ch{width:100%;margin:0 auto}.chOne{max-width:460px}
+.chHd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:800;margin-bottom:2px}
 .chHd small{color:var(--mute);font-weight:700}
-.chObj{font-size:14px;color:var(--mute);margin-bottom:8px;min-height:21px}
-.chB{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));aspect-ratio:1;border-radius:12px;overflow:hidden;border:3px solid #2f3b22;user-select:none;-webkit-user-select:none;touch-action:manipulation}
-.cc{position:relative;display:grid;place-items:center;cursor:pointer;border:0;padding:0;font:inherit}
-.cc svg{width:84%;height:84%;pointer-events:none}
-.cc .hp{position:absolute;left:8%;right:8%;bottom:4%;display:flex;gap:2px;pointer-events:none}
-.cc .hp i{flex:1;height:4px;border-radius:2px;background:#0005}.cc .hp i.f{background:#2e9e6a}.cc .hp.p i.f{background:#e0383e}
-.cc .tag{position:absolute;top:3%;right:6%;font-size:10px;font-weight:900;color:#fff;background:#14161bcc;border-radius:6px;padding:0 4px;pointer-events:none}
-.cc.mv::after,.cc.ab::after,.cc.tg::before,.cc.fl::before,.cc.sel::after{content:"";position:absolute;inset:0;pointer-events:none}
-.cc.mv::after{background:#3d7cff55;box-shadow:inset 0 0 0 2px #3d7cffaa}
-.cc.ab::after{background:#ff8a3d66;box-shadow:inset 0 0 0 2px #ff6b4a}
-.cc.tg::before{background:repeating-linear-gradient(45deg,#e0383e66 0 5px,#e0383e22 5px 10px);box-shadow:inset 0 0 0 2px #e0383ecc}
-.cc.fl::before{background:#ffd23f99}
+.chObj{font-size:14px;line-height:1.4;color:var(--mute);margin-bottom:8px;min-height:40px}
+.chB{position:relative;width:100%;aspect-ratio:1;border-radius:12px;overflow:hidden;box-shadow:0 0 0 3px #2f3b22;margin:3px 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.chB>*{position:absolute;inset:0;width:100%;height:100%}
+.chB>:not(.chTl){pointer-events:none}
+.chTl{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(7,minmax(0,1fr))}
+.cc{position:relative;display:block;min-height:0;overflow:hidden;cursor:pointer;border:0;padding:0;font:inherit;border-radius:0}
+.cc svg{position:absolute;left:7%;top:5%;width:86%;height:86%;pointer-events:none}.cc svg.full{inset:0;width:100%;height:100%}
+.cc::after{content:"";position:absolute;inset:0;pointer-events:none}
+.cc.mv::after{background:#3d7cff4d;box-shadow:inset 0 0 0 2px #2f6df0}
+.cc.rg::after{box-shadow:inset 0 0 0 2px #ff6b4a80}
+.cc.ab::after{background:#ff8a3d73;box-shadow:inset 0 0 0 3px #ff5a34}
 .cc.sel::after{box-shadow:inset 0 0 0 3px #fff}
-.chSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.chInfo{min-height:44px;font-size:14px;margin:8px 0;color:var(--ink)}
-.chTeam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.chT{border:0;border-radius:12px;background:var(--card);color:var(--ink);padding:6px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800;font-size:14px;box-shadow:0 1px 0 #00000014;min-height:44px}
-.chT svg{width:40px;height:40px}.chT small{font-weight:700;color:var(--mute);font-size:12px}
-.chT.on{outline:3px solid var(--acc)}.chT.dead{opacity:.45}
-.chT .pips{display:flex;gap:2px}.chT .pips i{width:9px;height:9px;border-radius:50%;background:#0002}.chT .pips i.f{background:#2e9e6a}
-.chBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.cc:focus-visible{outline:3px solid #fff;outline-offset:-4px}
+.un{position:absolute;width:14.2857%;height:14.2857%}
+.un>svg{position:absolute;left:9%;top:5%;width:82%;height:82%;overflow:visible}
+.un.done>svg{filter:grayscale(.8) brightness(.85)}
+.un.gh{opacity:.3}.un.coat::before{content:"";position:absolute;inset:3%;border-radius:50%;border:3px solid #18a7a0;background:#bff3ef66}
+.un .hp{position:absolute;left:8%;right:8%;bottom:3%;display:flex;gap:2px}
+.un .hp i{flex:1;height:5px;border-radius:2px;background:#0007;box-shadow:0 0 0 1px #fff9}.un .hp i.f{background:#1f9a5f}.un .hp.p i.f{background:#e0383e}
+.un .hp i.l{background:#ffd23f;animation:lose .7s infinite alternate}@keyframes lose{to{background:#0009}}
+.un .od{position:absolute;left:1%;top:1%;min-width:19px;height:19px;border-radius:10px;background:#b3171e;color:#fff;font-size:13px;line-height:19px;font-weight:900;text-align:center;box-shadow:0 0 0 1.500px #fff}
+.un .od.off{background:#6b6f78;text-decoration:line-through}
+.un .tag{position:absolute;left:50%;transform:translateX(-50%);bottom:16%;font-size:11px;line-height:15px;font-weight:900;color:#fff;background:#14161bdd;border-radius:6px;padding:0 5px;white-space:nowrap}
+.fl{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:clamp(15px,4.500vw,22px);color:#fff;-webkit-text-stroke:4px #14161b;paint-order:stroke fill;white-space:nowrap}
+.fl.bad{color:#ff9a9d}.fl.good{color:#ffe14d}
+.chInfo{min-height:92px;font-size:15px;line-height:1.4;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--card)}
+.chInfo b{display:block}.chInfo ul{margin:2px 0 0;padding-left:18px}.chInfo .bad{color:light-dark(#b3171e,#ff8d90);font-weight:800}
+.chBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .chBtns button,.chBig{border:0;border-radius:12px;background:var(--card);color:var(--ink);font-weight:800;min-height:46px;box-shadow:0 1px 0 #00000014}
-.chBtns button.pri,.chBig.pri{background:var(--acc);color:#fff}
-.chBtns button:disabled{opacity:.45}
+.chBtns button.pri,.chBig.pri{background:var(--acc);color:#fff}.chBtns button.on{background:var(--ink);color:var(--bg)}
+.chBtns button[aria-disabled=true]{opacity:.45;cursor:default}
+.chSt{margin-top:12px}.chSt h4{margin:0 0 4px;font-size:15px}
+.chSt ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.chSt li{display:grid;grid-template-columns:22px 26px minmax(0,1fr);gap:6px;align-items:center;background:var(--card);border-radius:10px;padding:3px 8px;font-size:14px;line-height:1.3;min-height:34px}
+.chSt li svg{width:26px;height:26px}.chSt li>i{font-style:normal;font-weight:900;font-size:13px;line-height:20px;width:20px;border-radius:10px;text-align:center;background:#b3171e;color:#fff}
+.chSt li.now{outline:3px solid var(--acc)}.chSt li.off>i{background:#6b6f78}.chSt li.off{opacity:.7}
+.chSt li.bad span{color:light-dark(#b3171e,#ff8d90);font-weight:800}.chSt li.good span{color:light-dark(#17724a,#6fd3a2);font-weight:800}
+.chTeam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.chT{border:0;border-radius:12px;background:var(--card);color:var(--ink);padding:6px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800;font-size:14px;box-shadow:0 1px 0 #00000014}
+.chT svg{width:36px;height:36px}.chT small{font-weight:700;color:var(--mute);font-size:13px}
+.chT.on{outline:3px solid var(--acc)}.chT.dead{opacity:.45}
+.chT .pips{display:flex;gap:2px}.chT .pips i{width:9px;height:9px;border-radius:50%;background:light-dark(#0002,#fff3)}.chT .pips i.f{background:#2e9e6a}
+.chKey{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:12px;font-size:13px;color:var(--mute);align-items:center}
+.chKey span{display:flex;align-items:center;gap:5px}.chKey svg{width:24px;height:24px;border-radius:4px;background:#9cc46f}
+.chHelp{display:flex;justify-content:center;margin-top:10px}.chHelp button{padding:0 16px;min-height:44px;font-size:14px}
 .chCard{background:var(--card);border-radius:16px;padding:18px;margin-bottom:10px}
-.chCard h3{margin:0 0 6px;font-size:24px;line-height:1.1;font-weight:900}
-.chCard p{margin:6px 0;color:var(--mute)}
-.chUp{display:grid;gap:8px;margin-top:10px}
-.chUp button{text-align:left;border:2px solid light-dark(#e3dfd7,#343a44);background:var(--bg);color:var(--ink);border-radius:12px;padding:12px;font:inherit}
-.chUp b{display:block}
+.chCard h3{margin:0 0 6px;font-size:24px;line-height:1.1;font-weight:900}.chCard p{margin:6px 0;color:var(--mute)}
+.chUp{display:grid;gap:8px;margin-top:10px}.chUp button{text-align:left;border:2px solid light-dark(#e3dfd7,#343a44);background:var(--bg);color:var(--ink);border-radius:12px;padding:12px;font:inherit}.chUp b{display:block}
 .chWeek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0}
-.chWeek div{border-radius:8px;padding:6px 0;text-align:center;font-size:12px;font-weight:800;background:light-dark(#e9e5dc,#2a2f38);color:var(--mute)}
-.chWeek div.done{background:#2e9e6a;color:#fff}.chWeek div.now{outline:2px solid var(--acc)}.chWeek div.lost{background:#e0383e;color:#fff}
+.chWeek div{border-radius:8px;padding:6px 0;text-align:center;font-size:13px;font-weight:800;background:light-dark(#e9e5dc,#2a2f38);color:var(--mute)}
+.chWeek div.done{background:#23805a;color:#fff}.chWeek div.now{outline:2px solid var(--acc)}.chWeek div.lost{background:#c22a30;color:#fff}
 .chSheet{position:fixed;inset:0;background:#0d1a1fd9;z-index:8;display:grid;place-items:center;padding:16px}
 .chSheet>div{background:var(--card);color:var(--ink);border-radius:20px;padding:22px 20px;width:min(100%,420px);max-height:92vh;overflow:auto}
-.chSheet h2{font-size:28px;line-height:1.1;margin:0 0 10px;font-weight:900}
-.chSheet p{margin:8px 0}.chSheet .art{display:flex;gap:6px;justify-content:center;margin:6px 0 4px}.chSheet .art svg{width:56px;height:56px}
+.chSheet h2{font-size:28px;line-height:1.1;margin:0 0 10px;font-weight:900}.chSheet p{margin:8px 0}
+.chSheet .art{display:flex;gap:6px;justify-content:center;margin:6px 0 4px}.chSheet .art svg{width:56px;height:56px}
+.chSheet .key{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px 12px;align-items:center;font-size:15px;line-height:1.35}.chSheet .key svg{width:44px;height:44px;background:#9cc46f;border-radius:6px}
 .chSheet .nav{display:flex;gap:8px;margin-top:16px;align-items:center}.chSheet .nav span{flex:1;text-align:center;color:var(--mute);font-size:14px}
-.chSheet .nav button{border:0;border-radius:12px;min-height:46px;padding:0 18px;font-weight:800;background:var(--bg);color:var(--ink)}
-.chSheet .nav button.pri{background:var(--acc);color:#fff}
-.chCoach{background:#173f4a;color:#fff;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:8px}
+.chSheet .nav button{border:0;border-radius:12px;min-height:46px;padding:0 18px;font-weight:800;background:var(--bg);color:var(--ink)}.chSheet .nav button.pri{background:var(--acc);color:#fff}
 </style>`;
 const GRASS=['#9cc46f','#a6cc78'];
-function boardHTML(){
-  const m=M;const s=sel&&m.units.find(u=>u.uid===sel);
-  const mv=new Set(),ab=new Set(),tg=new Set(),fl=new Set(flash||[]);
-  if(s&&m.phase==='player'){if(act)abTargets(m,s).forEach(([a,b])=>ab.add(b*W+a));else if(!s.moved&&!s.acted)reach(m,s).forEach(([a,b])=>mv.add(b*W+a))}
-  for(const p of preds(m))if(p.tgt!=null&&!p.daze)strikeTiles(m,p,p.x,p.y,DIRS[p.tgt]).forEach(([a,b])=>tg.add(b*W+a));
-  let h='';
-  for(let i=0;i<W*W;i++){const x=i%W,y=i/W|0,c=m.t[i];const o=at(m,x,y);
-    const bg=c==='~'?'#3b3442':c==='#'?GRASS[(x+y)%2]:GRASS[(x+y)%2];
-    let inner='';
-    if(c==='#')inner=ROCK;else if(c==='B')inner=BURROW(m.bur[i]);else if(c==='~')inner='<svg viewBox="0 0 40 40"><path d="M0 14q10 6 20 0t20 0M0 26q10 6 20 0t20 0" stroke="#5c5070" stroke-width="2" fill="none"/></svg>';
-    if(o){inner=o.k==='chin'?chinSvg(tdef(o)):PSVG[o.k];
-      inner+=`<div class="hp ${o.k==='chin'?'':'p'}">${Array.from({length:o.max},(_,k)=>`<i class="${k<o.hp?'f':''}"></i>`).join('')}</div>`;
-      if(o.daze)inner+='<span class="tag">dazed</span>';else if(o.coat)inner+='<span class="tag">coated</span>';
-      else if(o.k==='chin'&&o.acted)inner+='<span class="tag">done</span>'}
-    else if(c==='B'&&m.bur[i]>0)inner+=`<div class="hp">${[0,1].map(k=>`<i class="${k<m.bur[i]?'f':''}"></i>`).join('')}</div>`;
-    const sp=m.spawns.find(q=>q.i===i);
-    if(sp&&!o)inner+=`<svg viewBox="0 0 40 40" style="position:absolute;inset:8%;width:84%;height:84%;opacity:.8"><g fill="#3a2414"><ellipse cx="20" cy="25" rx="6" ry="5"/><circle cx="12" cy="16" r="2.6"/><circle cx="18" cy="12" r="2.6"/><circle cx="24" cy="12" r="2.6"/><circle cx="29" cy="16" r="2.6"/></g></svg>`;
-    const cls=['cc',mv.has(i)?'mv':'',ab.has(i)?'ab':'',tg.has(i)?'tg':'',fl.has(i)?'fl':'',s&&s.x===x&&s.y===y?'sel':''].join(' ');
-    h+=`<button class="${cls}" data-i="${i}" style="background:${bg}" aria-label="tile ${x+1},${y+1}">${inner}</button>`}
-  // strike arrows
-  let svg=`<svg class="chSvg" viewBox="0 0 ${W} ${W}"><defs><marker id="ah" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0 0L4 2L0 4z" fill="#e0383e"/></marker></defs>`;
-  for(const p of preds(m)){if(p.tgt==null||p.daze)continue;const T=strikeTiles(m,p,p.x,p.y,DIRS[p.tgt]);if(!T.length)continue;const[a,b]=T[T.length-1];
-    svg+=`<line x1="${p.x+.5}" y1="${p.y+.5}" x2="${a+.5-DIRS[p.tgt][0]*.22}" y2="${b+.5-DIRS[p.tgt][1]*.22}" stroke="#e0383e" stroke-width=".09" marker-end="url(#ah)" opacity=".9"/>`}
-  return`<div class="chB" id="chB">${h}${svg}</div>`;
+const pips=(hp,after,max,p)=>`<div class="hp ${p?'p':''}">${Array.from({length:max},(_,k)=>`<i class="${k>=hp?'':k<after?'f':'f l'}"></i>`).join('')}</div>`;
+const pct=v=>(v/W*100)+'%';
+
+// ---------- board layers ----------
+function paintTiles(v){
+  const s=!busy&&selU(),mv=new Set(),ab=new Set(),rg=new Set();
+  if(s){if(act){abRange(M,s).forEach(([a,b])=>rg.add(b*W+a));abTargets(M,s).forEach(([a,b])=>ab.add(b*W+a))}else if(!s.moved&&!s.acted)reach(M,s).forEach(([a,b])=>mv.add(b*W+a))}
+  $('chTl').innerHTML=v.t.map((c,i)=>{const x=i%W,y=i/W|0;
+    const inner=c==='#'?ROCK:c==='B'?BUR(v.bur[i]):c==='~'?ravSvg(v.t,x,y):'';
+    const cls=['cc',mv.has(i)?'mv':ab.has(i)?'ab':rg.has(i)?'rg':'',s&&s.x===x&&s.y===y?'sel':''].join(' ');
+    return`<button class="${cls}" data-i="${i}" style="background:${GRASS[(x+y)%2]}" aria-label="${tileTip(i,v).t}, row ${y+1}, column ${x+1}">${inner}${v.spawns.some(q=>q.i===i)?PAW:''}</button>`}).join('');
+}
+const arrow=(pts,col,w,extra='')=>{const[a,b]=pts.slice(-2),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,h=w*2.4;
+  const e=[b[0]-ux*h,b[1]-uy*h],P=pts.slice(0,-1).concat([e]).map(p=>p.map(n=>n.toFixed(3)).join()).join(' ');
+  const head=`${b[0]},${b[1]} ${e[0]-uy*h*.8},${e[1]+ux*h*.8} ${e[0]+uy*h*.8},${e[1]-ux*h*.8}`;
+  return`<g ${extra}><polyline points="${P}" fill="none" stroke="#fff" stroke-width="${w+.07}" stroke-linejoin="round" stroke-linecap="round"/><polygon points="${head}" stroke="#fff" stroke-width=".07" stroke-linejoin="round" fill="${col}"/><polyline points="${P}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/></g>`};
+const C=(x,y)=>[x+.5,y+.5];
+const star=(x,y,r,f)=>`<polygon points="${Array.from({length:16},(_,k)=>{const q=k%2?r*.5:r,a=k*Math.PI/8;return(x+Math.cos(a)*q).toFixed(3)+','+(y+Math.sin(a)*q).toFixed(3)}).join(' ')}" fill="${f}" stroke="#fff" stroke-width=".04"/>`;
+function badge(x,y,t,col){const w=t.length*.145+.2,cx=Math.max(w/2+.04,Math.min(W-w/2-.04,x+.5)),cy=Math.max(.2,y+.12);
+  return`<g><rect x="${cx-w/2}" y="${cy-.17}" width="${w}" height=".34" rx=".1" fill="${col}" stroke="#fff" stroke-width=".035"/><text x="${cx}" y="${cy+.09}" text-anchor="middle" font-size=".25" font-weight="900" fill="#fff">${t}</text></g>`}
+let ordMap={};
+function paintOver(v){
+  const live=!busy&&M&&M.phase==='player',pv=live?PV:null,pa=pv?pv.m:v,fc=live?forecast(pa):null;
+  if(!busy){ordMap={};preds(v).forEach((p,k)=>ordMap[p.uid]=k+1)}
+  // strikes: striped tiles, arrows, and the order number on each struck tile
+  let s1='<defs><pattern id="stp" width=".22" height=".22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".11" height=".22" fill="#e0383e" fill-opacity=".62"/></pattern></defs>',s2='';const cnt={};
+  for(const p of preds(pa)){if(p.tgt==null||p.daze)continue;const T=strikeTiles(pa,p,p.x,p.y,DIRS[p.tgt]);if(!T.length)continue;
+    const off=fc&&fc.by[p.uid]&&fc.by[p.uid].off,op=(FOC&&FOC!==p.uid?.2:1)*(off?.35:1),[dx,dy]=DIRS[p.tgt],[a,b]=T[T.length-1];
+    for(const[q,r]of T){s1+=`<rect x="${q}" y="${r}" width="1" height="1" fill="url(#stp)" opacity="${op}"/><rect x="${q+.03}" y="${r+.03}" width=".94" height=".94" fill="none" stroke="#e0383e" stroke-width=".06" opacity="${op}"/>`;
+      const k=r*W+q,n=cnt[k]=(cnt[k]||0)+1;s2+=`<g opacity="${op}"><circle cx="${q+1.03-n*.3}" cy="${r+.19}" r=".155" fill="#b3171e" stroke="#fff" stroke-width=".035"/><text x="${q+1.03-n*.3}" y="${r+.27}" text-anchor="middle" font-size=".22" font-weight="900" fill="#fff">${ordMap[p.uid]||p.ord||''}</text></g>`}
+    s1+=arrow([[p.x+.5+dx*.3,p.y+.5+dy*.3],[a+.5-dx*.12,b+.5-dy*.12]],'#e0383e',.09,`opacity="${op}"${off?' stroke-dasharray=".14 .12"':''}`)}
+  // creatures and burrow health, with the health they stand to lose blinking
+  const tr=pv?tracks(pv.ev,v):null;let h='';
+  for(const u of v.units){const c=u.k==='chin',f=fc&&fc.m.units.find(q=>q.uid===u.uid),n=ordMap[u.uid]||u.ord,q=pa.units.find(q=>q.uid===u.uid);
+    const off=!c&&fc&&(!q||fc.by[u.uid]&&fc.by[u.uid].off);
+    h+=`<div class="un${c&&u.acted&&!busy?' done':''}${tr&&tr.tr[u.uid]?' gh':''}${u.coat?' coat':''}" data-u="${u.uid}" style="left:${pct(u.x)};top:${pct(u.y)}">${c?chinSvg(tdef(u)):PSVG[u.k]}${pips(u.hp,fc?(f?f.hp:0):u.hp,u.max,!c)}${!c&&n?`<span class="od${off?' off':''}">${n}</span>`:''}${u.daze?'<span class="tag">dazed</span>':''}</div>`}
+  for(const i in v.bur)if(v.bur[i]>0)h+=`<div class="un" data-b="${i}" style="left:${pct(i%W)};top:${pct(i/W|0)}">${pips(v.bur[i],fc?fc.m.bur[i]:v.bur[i],2)}</div>`;
+  // the preview itself
+  if(pv){
+    for(const e of pv.ev){
+      if(e.t==='move')s2=arrow(e.path.map(p=>C(...p)),'#2f6df0',.12)+`<rect x="${e.path[e.path.length-1][0]+.05}" y="${e.path[e.path.length-1][1]+.05}" width=".9" height=".9" rx=".12" fill="none" stroke="#2f6df0" stroke-width=".08"/>`+s2;
+      if(e.t==='leap'){const a=C(...e.from),b=C(...e.to),mx=(a[0]+b[0])/2+(a[0]===b[0]?.55:0),my=(a[1]+b[1])/2-(a[1]===b[1]?.6:0);s2+=`<path d="M${a}Q${mx},${my} ${b}" fill="none" stroke="#2f6df0" stroke-width=".1" stroke-dasharray=".18 .12"/>`}
+      if(e.t==='push'){s2+=arrow([C(...e.from),C(...e.to)],'#f07a13',.13);if(!pv.ev.some(q=>q.t==='fall'&&q.uid===e.uid))s2+=`<rect x="${e.to[0]+.06}" y="${e.to[1]+.06}" width=".88" height=".88" rx=".12" fill="none" stroke="#f07a13" stroke-width=".07" stroke-dasharray=".16 .1"/>`}
+      if(e.t==='bump'){const a=C(e.x,e.y);s2+=arrow([a,[a[0]+e.dx*.46,a[1]+e.dy*.46]],'#f07a13',.13)+star(a[0]+e.dx*.5,a[1]+e.dy*.5,.24,'#ffd23f')}
+      if(e.t==='dust'){const a=C(e.x,e.y),b=C(e.tx,e.ty);s2+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width=".16" stroke-linecap="round" stroke-dasharray=".01 .24"/>`}
+    }
+    const used={};for(const r of summarize(pv.ev,v)){const t=[r.tot?'−'+r.tot:'',r.tag||(r.end==='collapses'?'Collapses':'')].filter(Boolean).join(' · ');if(!t)continue;const k=r.x+','+r.y,n=used[k]=(used[k]||0)+1;s2+=badge(r.x,r.y+(n-1)*.36,t,r.bad?'#b3171e':'#1b2430')}
+  }
+  $('chO1').innerHTML=s1;$('chU').innerHTML=h;$('chO2').innerHTML=s2;
+  const G=$('chGh');G.innerHTML='';if(tr)playTracks(G,tr,v);
+  paintSide(v,pa,fc);
+}
+// ---------- preview loop: little ghosts act the outcome out ----------
+function tracks(ev,base){
+  let T=250;const tr={};
+  const k=id=>{if(!tr[id]){const u=base.units.find(u=>u.uid===id);if(!u)return null;tr[id]=[{t:0,x:u.x,y:u.y,s:1,o:1}]}const a=tr[id],l=a[a.length-1];if(l.t<T)a.push({...l,t:T});return a};
+  const to=(id,d,p)=>{const a=k(id);if(!a)return;T+=d;a.push({...a[a.length-1],...p,t:T})},pos=id=>{const a=k(id);return a?a[a.length-1]:{x:0,y:0}};
+  for(const e of ev){
+    if(e.t==='move')e.path.slice(1).forEach(([x,y])=>to(e.uid,170,{x,y}));
+    if(e.t==='leap'){to(e.uid,220,{x:(e.from[0]+e.to[0])/2,y:(e.from[1]+e.to[1])/2-.4,s:1.35});to(e.uid,220,{x:e.to[0],y:e.to[1],s:1})}
+    if(e.t==='kick'){const p=pos(e.uid);to(e.uid,140,{x:p.x+e.dx*.35,y:p.y+e.dy*.35});to(e.uid,110,{x:p.x,y:p.y})}
+    if(e.t==='push')to(e.uid,300,{x:e.to[0],y:e.to[1]});
+    if(e.t==='bump'){const p=pos(e.uid),x=p.x,y=p.y;to(e.uid,140,{x:x+e.dx*.32,y:y+e.dy*.32});to(e.uid,140,{x,y})}
+    if(e.t==='fall')to(e.uid,380,{s:.1,o:0});
+    if(e.t==='kill')to(e.uid,260,{s:.5,o:0});
+  }
+  return{tr,T:T+900};
+}
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+function playTracks(G,{tr,T},v){
+  for(const id in tr){const u=v.units.find(u=>u.uid===+id);if(!u)continue;const d=document.createElement('div');d.className='un';d.style.left=pct(u.x);d.style.top=pct(u.y);d.innerHTML=u.k==='chin'?chinSvg(tdef(u)):PSVG[u.k];G.appendChild(d);
+    const K=tr[id].concat({...tr[id][tr[id].length-1],t:T}).map(p=>({offset:p.t/T,opacity:p.o,transform:`translate(${(p.x-u.x)*100}%,${(p.y-u.y)*100}%) scale(${p.s})`}));
+    if(calm())Object.assign(d.style,{transform:K[K.length-1].transform,opacity:K[K.length-1].opacity});else d.animate(K,{duration:T,iterations:Infinity})}
+}
+
+// ---------- playback: show what really happened, one step at a time ----------
+const wait=ms=>new Promise(r=>setTimeout(r,FF?0:ms));
+function ani(el,K,ms,o={}){if(el&&!FF&&!calm())el.animate(K,{duration:ms,easing:'ease-in-out',fill:'forwards',...o});return wait(ms)}
+const uEl=id=>document.querySelector(`#chU [data-u="${id}"]`);
+const tr=(x,y,s=1)=>`translate(${x*100}%,${y*100}%) scale(${s})`;
+function float(x,y,t,cls=''){const f=$('chFx');if(!f||FF)return;const d=document.createElement('div');d.className='fl '+cls;d.textContent=t;d.style.left=Math.max(12,Math.min(88,(x+.5)/W*100))+'%';d.style.top=pct(y+.35);f.appendChild(d);
+  if(!calm())d.animate([{opacity:0,translate:'0 40%'},{opacity:1,translate:'0 0',offset:.15},{opacity:1,offset:.7},{opacity:0,translate:'0 -90%'}],{duration:1100,fill:'forwards'});setTimeout(()=>d.remove(),1100)}
+function burst(x,y){const f=$('chFx');if(!f||FF)return;const d=document.createElement('div');d.className='un';d.style.left=pct(x-.5);d.style.top=pct(y-.5);d.innerHTML=`<svg viewBox="0 0 1 1">${star(.5,.5,.45,'#ffd23f')}</svg>`;f.appendChild(d);if(!calm())d.animate([{transform:'scale(.3)'},{transform:'scale(1.1)',opacity:1},{transform:'scale(1.3)',opacity:0}],{duration:320,fill:'forwards'});setTimeout(()=>d.remove(),320)}
+async function shot(x,y,a,b,col){const f=$('chFx');if(!f||FF)return;const d=document.createElement('div');d.className='un';d.style.left=pct(x);d.style.top=pct(y);d.innerHTML=`<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="7" fill="${col}" stroke="#fff" stroke-width="2"/></svg>`;f.appendChild(d);const n=Math.max(1,Math.hypot(a-x,b-y));await ani(d,[{transform:tr(0,0)},{transform:tr(a-x,b-y)}],110*n+80);d.remove()}
+const VERB={fox:'bites',snake:'spits',hawk:'slashes',owl:'swoops'};
+async function stepAnim(e,m){
+  const el=uEl(e.uid),say=t=>{const n=$('chInfo');if(n)n.textContent=t},now=()=>{document.querySelectorAll('.chSt li').forEach(l=>l.classList.toggle('now',l.dataset.f===String(e.uid)))};
+  switch(e.t){
+    case'move':{const[a,b]=e.path[0],n=e.path.length-1;if(!e.mine)say(n?`${e.n} moves and lines up its next strike.`:`${e.n} stays put and lines up its next strike.`);
+      if(n)await ani(el,e.path.map(([x,y])=>({transform:tr(x-a,y-b)})),(e.mine?120:170)*n+60);else if(!e.mine)await ani(el,[{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],220);break}
+    case'leap':{const dx=e.to[0]-e.from[0],dy=e.to[1]-e.from[1];await ani(el,[{transform:tr(0,0)},{transform:tr(dx/2,dy/2-.45,1.4)},{transform:tr(dx,dy)}],480);burst(e.to[0]+.5,e.to[1]+.9);break}
+    case'kick':await ani(el,[{transform:tr(0,0)},{transform:tr(e.dx*.4,e.dy*.4)}],150);burst(e.x+.5+e.dx*.7,e.y+.5+e.dy*.7);break;
+    case'dust':await shot(e.x,e.y,e.tx,e.ty,'#e9dcc3');float(e.tx,e.ty,e.coat?'Coated':'Dazed',e.coat?'':'good');await wait(350);break;
+    case'strike':{now();const[dx,dy]=DIRS[e.di],n=e.T.length;say(`Strike ${e.ord}: ${e.n} ${VERB[e.k]}!`);await wait(280);
+      if(e.k==='snake'){if(n)await shot(e.x,e.y,e.T[0][0],e.T[0][1],'#7ddb4a')}
+      else{const L=e.k==='owl'?1.3:.55;await ani(el,[{transform:tr(0,0)},{transform:tr(-dx*.15,-dy*.15)},{transform:tr(dx*L,dy*L)}],300);if(n)burst(e.x+.5+dx*.8,e.y+.5+dy*.8);ani(el,[{transform:tr(dx*L,dy*L)},{transform:tr(0,0)}],160)}
+      if(!e.hits)float(...(n?e.T[0]:[e.x,e.y]),'Miss');await wait(160);break}
+    case'skip':now();say(`Strike ${e.ord}: ${e.n} is dazed and skips.`);float(e.x,e.y,'Skips','good');await wait(650);break;
+    case'gone':now();say(`Strike ${e.ord}: ${e.n} was defeated before it could strike.`);await wait(700);break;
+    case'push':{const dx=e.to[0]-e.from[0],dy=e.to[1]-e.from[1];await ani(el,[{transform:tr(0,0)},{transform:tr(dx,dy)}],280);break}
+    case'bump':await ani(el,[{transform:tr(0,0)},{transform:tr(e.dx*.35,e.dy*.35)}],130);burst(e.x+.5+e.dx*.5,e.y+.5+e.dy*.5);await ani(el,[{transform:tr(e.dx*.35,e.dy*.35)},{transform:tr(0,0)}],130);break;
+    case'dmg':float(e.x,e.y,'−'+e.d,e.k==='chin'?'bad':'good');await ani(el,[{filter:'none'},{filter:'brightness(2.2)'},{filter:'none'},{filter:'brightness(2.2)'},{filter:'none'}],320,{fill:'none'});break;
+    case'bdmg':{float(e.x,e.y,e.hp?'−'+e.d:'Collapsed!','bad');const t=document.querySelector(`#chTl [data-i="${e.i}"] svg`);await ani(t,[0,-6,6,-5,5,0].map(q=>({transform:`translateX(${q}%)`})),380,{fill:'none'});break}
+    case'block':float(e.x,e.y,'Blocked');await wait(450);break;
+    case'fall':float(e.x,e.y,'Falls!',e.k==='chin'?'bad':'good');await ani(el,[{transform:'scale(1)',opacity:1},{transform:'translateY(15%) scale(.1) rotate(200deg)',opacity:0}],520);break;
+    case'kill':if(e.k==='chin')float(e.x,e.y,'Down!','bad');await ani(el,[{transform:'scale(1)',opacity:1},{transform:'scale(1.2)',opacity:1},{transform:'scale(.3)',opacity:0}],340);break;
+    case'noSpawn':say('A chinchilla blocks a predator from arriving.');float(e.x,e.y,'Blocked it!','good');await wait(450);break;
+    case'spawn':say(`A ${e.n.toLowerCase()} arrives.`);break;
+  }
+}
+async function play(ev,m,done){
+  const T=++TOK;busy=true;FF=false;PV=null;FOC=null;hideTip();
+  ev.forEach((e,k)=>{if(e.t==='strike')for(let j=k+1;j<ev.length&&['dmg','bdmg','block','kill','fall'].includes(ev[j].t);j++)e.hits=true});
+  paintBtns();paintTiles(VW);paintOver(VW);
+  for(const e of ev){
+    await stepAnim(e,m);if(T!==TOK)return;
+    VW=e.after;paintTiles(VW);paintOver(VW);
+    if(e.t==='spawn')await ani(uEl(e.uid),[{transform:'scale(0)'},{transform:'scale(1.2)'},{transform:'scale(1)'}],360);
+    if(e.t==='move'&&!e.mine)await wait(180);
+    if(T!==TOK)return;
+  }
+  if(m.ended)await wait(700);if(T!==TOK)return;
+  busy=false;VW=null;if(m.ended)M=null;done&&done();render();
+}
+
+// ---------- actions ----------
+function commit(i){
+  const w=whatIf(i);if(!w)return false;const x=i%W,y=i/W|0;hist.push(clone(M));VW=snap(M);
+  const u=selU();let ev;
+  if(w.kind==='move'){const path=pathTo(M,u,x,y);ev=capture(()=>{u.x=x;u.y=y;u.moved=true;emit(M,{t:'move',uid:u.uid,n:nm(u),path,mine:true})})}
+  else{ev=capture(()=>doAbility(M,u,x,y));act=false;sel=null}
+  info='';if(M.owlDead||!chins(M).length){hist=[];finishData(M)}else saveAll();
+  play(ev,M);return true;
+}
+function endTurn(){
+  if(busy){FF=true;document.getAnimations&&document.getAnimations().forEach(a=>{try{a.finish()}catch(e){}});return}
+  if(!M||M.phase!=='player')return;
+  sset('trio:chin:coach',(sget('trio:chin:coach')||0)+1);
+  sel=null;act=false;hist=[];info='';VW=snap(M);const m=M;let over;
+  const ev=capture(()=>{strikePhase(m);over=endRound(m)});
+  if(over)finishData(m);else saveAll(); // saved before the replay, so leaving mid-animation loses nothing
+  play(ev,m);
+}
+function undo(){if(busy||!hist.length)return;M=hist.pop();sel=null;act=false;info='';PV=null;saveAll();render()}
+function selUnit(u){sel=u?u.uid:null;act=false;info='';PV=null;render()}
+function cellTap(i,isTouch){
+  if(busy||!M||M.phase!=='player')return;const s=selU();
+  if(canMove(s,i)||canHit(s,i)){
+    if(isTouch&&!(PV&&PV.i===i)){PV=whatIf(i);paintOver(M);return} // touch: first tap previews, second tap confirms
+    commit(i);return}
+  const o=at(M,i%W,i/W|0);PV=null;
+  if(o&&o.k==='chin'){selUnit(o.uid===sel&&!act?null:o);return}
+  sel=null;act=false;info=tileTip(i,M);render();
+}
+
+// ---------- words ----------
+function tileTip(i,v){
+  const x=i%W,y=i/W|0,o=v.units.find(u=>u.x===x&&u.y===y),c=v.t[i];let t,b;
+  if(o&&o.k==='chin'){const d=tdef(o);t=`${d.name} the ${d.role}`;b=`${o.hp} of ${o.max} health. Moves ${o.mv}. ${d.desc}${o.coat?' Coated: ignores its next hit this round.':''}`}
+  else if(o){const p=PRED[o.k],n=ordMap[o.uid];t=p.name;b=`${o.hp} of ${o.max} health. It ${p.desc}. ${o.daze?'Dazed: skips this strike.':n?`Strikes number ${n} this round.`:''}`;
+    if(M&&!busy&&v===M&&!o.daze){const f=forecast(M).by[o.uid];if(f)b+=` Right now: ${f.parts.join(', ')}.`}}
+  else if(c==='B'){t=v.bur[i]>0?'Burrow':'Collapsed burrow';b=v.bur[i]>0?`Protect this! Chinchilla kits live inside. ${v.bur[i]} of 2 strength left. Each one standing at the end is a point.`:'Nothing left to protect. Creatures can walk over it.'}
+  else if(c==='~'){t='Ravine';b='A deep drop. Foxes, snakes and chinchillas pushed in are gone. Hawks and owls fly over it.'}
+  else if(c==='#'){t='Rock';b='Blocks movement and snake spit. Anything pushed into it takes 1 damage.'}
+  else{t='Open ground';b='Anyone can stand here.'}
+  if(v.spawns.some(q=>q.i===i)){t=o?t:'Paw prints';b=(o?b+' ':'')+'A predator arrives here after the strikes. A chinchilla standing here blocks it but takes 1 damage.'}
+  if(!o&&c!=='~'&&c!=='#'||o){const by=preds(v).filter(p=>p.tgt!=null&&!p.daze&&strikeTiles(v,p,p.x,p.y,DIRS[p.tgt]).some(([a,q])=>a===x&&q===y));if(by.length)b+=` In the path of ${by.map(p=>`${PRED[p.k].name} (${ordMap[p.uid]||'?'})`).join(' and ')}.`}
+  return{t,b};
+}
+function coach(){
+  if((sget('trio:chin:coach')||0)>=6)return'Pick a chinchilla. Hover over anything (or press and hold on a phone) to see what it is.';
+  const cs=chins(M);
+  if(cs.every(c=>c.acted||c.moved&&!abTargets(M,c).length))return'Check the strike order below, then tap End turn to watch it play out.';
+  if(!cs.some(c=>c.moved||c.acted))return'Red stripes show where predators will strike after your turn, in numbered order. Pick a chinchilla to start.';
+  return'Pushing a predator moves its strike too. Try to make one hit another before its turn comes.';
+}
+function infoHTML(v){
+  const s=selU();
+  if(PV){const L=summarize(PV.ev,v),u=nm(s);
+    if(PV.kind==='move')return`<b>${u} moves here</b>${touch?'Tap again to confirm. ':''}The strike order shows what would happen from this spot.`;
+    return`<b>${tdef(s).ab}${touch?' · tap again to confirm':''}</b>${L.length?`<ul>${L.map(r=>`<li class="${r.bad?'bad':''}">${r.txt}</li>`).join('')}</ul>`:`${u} lands here and nobody gets pushed.`}`}
+  if(s){const d=tdef(s);
+    if(act)return`<b>${d.name}: ${d.ab}</b>${abTargets(M,s).length?`${d.desc} ${touch?'Tap':'Hover over'} an orange tile to preview.`:`Nothing in range from here.${s.moved?'':' Move first, or pick someone else.'}`}`;
+    if(s.acted)return`<b>${d.name}</b>Done for this round.`;
+    return`<b>${d.name} the ${d.role}</b>${s.moved?`Already moved. Tap ${d.ab} to act.`:`${touch?'Tap':'Hover over'} a blue tile to preview a move, or tap ${d.ab} to act from here.`}`}
+  if(info)return`<b>${info.t}</b>${info.b}`;
+  return coach();
+}
+function paintSide(v,pa,fc){
+  const n=$('chInfo');if(!n)return;if(!busy)n.innerHTML=infoHTML(v);
+  if(busy)return; // during playback the list stays as forecast, and the current striker is outlined
+  const li=preds(v).map((p,k)=>{const f=pa.units.some(u=>u.uid===p.uid)?fc.by[p.uid]:{cls:'good',parts:['defeated by this move'],off:true};
+    return`<li class="${f.cls}${f.off?' off':''}" data-f="${p.uid}" data-tip="${PRED[p.k].name}|${PRED[p.k].name}s strike in this order. A predator defeated earlier in the list never gets its turn."><i>${k+1}</i>${PSVG[p.k]}<span>${f.parts.join(', ')}</span></li>`}).join('');
+  $('chSt').innerHTML=`<h4>${PV?'Strike order after this move':'Strike order'}</h4><ol>${li||'<li style="grid-template-columns:1fr">No predators on the map.</li>'}${v.spawns.length?`<li style="grid-template-columns:26px minmax(0,1fr)" data-tip="Arrivals|New predators appear on the paw prints after all the strikes, then every predator moves and picks its next target.">${PAW}<span>Then ${v.spawns.length===1?'1 predator arrives':v.spawns.length+' predators arrive'}</span></li>`:''}</ol>`;
+}
+function paintBtns(){
+  const b=$('chBtns');if(!b)return;const s=selU(),pl=!busy&&M&&M.phase==='player',ok=s&&!s.acted&&pl;
+  const B=(id,t,on,tip,cls='')=>`<button id="${id}" class="${cls}" aria-disabled="${!on}" data-tip="${tip}">${t}</button>`;
+  b.innerHTML=B('chAb',s?(act?'Cancel':tdef(s).ab):'Ability',ok,s?`${tdef(s).ab}|${tdef(s).desc} Acting ends this chinchilla's turn, so move first.`:'Ability|Pick a chinchilla first.',act?'on':'')
+   +B('chUndo','Undo',pl&&hist.length,'Undo|Takes back your last move or ability. Not available after you end the turn.')
+   +(busy?B('chEnd','Skip',true,'Skip|Jump to the end of the animation.','pri'):B('chEnd','End turn',pl,'End turn|Predators strike in order, new ones arrive, then they all move and pick new targets.','pri'));
 }
 function teamHTML(){
   const tm=team();
   return`<div class="chTeam">${TEAM0.map(t=>{const c=tm.find(c=>c.id===t.id);const u=M&&M.units.find(u=>u.k==='chin'&&u.id===t.id);
-    const hp=u?u.hp:c.hp,mx=u?u.max:c.max;const st=!c.alive?'out for the week':!u?'—':u.acted?'done':u.moved?'moved':'ready';
-    return`<button class="chT${sel&&u&&sel===u.uid?' on':''}${c.alive?'':' dead'}" data-u="${u?u.uid:''}">${chinSvg(t,!c.alive)}${t.name}<small>${t.role} · ${st}</small><span class="pips">${Array.from({length:mx},(_,k)=>`<i class="${k<hp?'f':''}"></i>`).join('')}</span></button>`}).join('')}</div>`;
+    const hp=u?u.hp:M&&c.alive?0:c.hp,mx=u?u.max:c.max;const st=!c.alive?'out this week':!M?'resting':!u?'down':u.acted?'done':u.moved?'moved':'ready';
+    const up=c.ups.length?' Upgrades: '+c.ups.map(k=>UPS[k].t).join(', ')+'.':'';
+    return`<button class="chT${sel&&u&&sel===u.uid?' on':''}${c.alive?'':' dead'}" data-u="${u?u.uid:''}" data-tip="${t.name} the ${t.role}|${t.desc} ${hp} of ${mx} health, moves ${c.move}.${up}">${chinSvg(t,!c.alive)}${t.name}<small>${st}</small><span class="pips">${Array.from({length:mx},(_,k)=>`<i class="${k<hp?'f':''}"></i>`).join('')}</span></button>`}).join('')}</div>`;
 }
 function weekHTML(){
-  return`<div class="chWeek">${DAYN.map((d,k)=>{const r=run.res[k];const cls=r?(r.fallen.length&&!run.team.some(c=>c.alive)&&k===run.res.length-1?'lost':'done'):(k===run.res.length&&k<=dayIdx&&!run.over?'now':'');return`<div class="${cls}" title="${d}">${d.slice(0,2)}${k===6?' ★':''}</div>`}).join('')}</div>`;
+  return`<div class="chWeek">${DAYN.map((d,k)=>{const r=run.res[k];const cls=r?(r.fallen.length&&!run.team.some(c=>c.alive)&&k===run.res.length-1?'lost':'done'):(k===run.res.length&&k<=dayIdx&&!run.over?'now':'');return`<div class="${cls}" data-tip="${d}|${r?`${r.safe} of ${r.total} burrows saved, ${r.score} points.`:k===6?'Boss fight: the Great Owl.':'Mission '+(k+1)+'.'}">${d.slice(0,2)}${k===6?' ★':''}</div>`}).join('')}</div>`;
 }
-function coach(){
-  const n=sget('trio:chin:coach')||0;if(n>=6||!M||M.phase!=='player')return'';
-  const s=sel&&M.units.find(u=>u.uid===sel);
-  let t;
-  if(M.round===1&&!s&&!chins(M).some(c=>c.moved||c.acted))t='Red stripes show where each predator will strike after your turn. Tap a chinchilla to start.';
-  else if(s&&!act&&!s.moved)t=`Blue tiles: where ${nm(s)} can move. Or tap ${tdef(s).ab} to see what ${nm(s)} can target.`;
-  else if(s&&act)t=`Orange tiles: ${tdef(s).desc}`;
-  else if(chins(M).every(c=>c.acted||c.moved))t='When you are happy with your moves, tap End turn and watch the predators strike.';
-  else t='Pushing a predator moves its strike too. Try making it hit an empty tile or another predator.';
-  return`<div class="chCoach">${t}</div>`;
-}
+const HELP='<div class="chHelp"><button class="chBig" id="chHelp">How to play</button></div>';
+function keyHTML(){const k=(svg,n,t)=>`<span data-tip="${n}|${t}">${svg}${n}</span>`;
+  return`<div class="chKey">${k(BUR(2),'Burrow','Protect these. Each one standing at the end is a point.')}${k(ravSvg('~~~~~~~'.split(''),0,0),'Ravine','A deep drop. Push foxes and snakes in to get rid of them. Flyers are safe.')}${k(ROCK,'Rock','Anything pushed into it takes 1 damage.')}${k(PAW,'Arrival','A predator arrives here after the strikes.')}</div>`}
 function render(){
-  const w=$('wrap');w.style.aspectRatio='auto';
+  if(cur!=='chin')return;hideTip();
+  const w=$('wrap'),fk=document.activeElement&&w.contains(document.activeElement)?(document.activeElement.id?'#'+document.activeElement.id:document.activeElement.dataset.i?`[data-i="${document.activeElement.dataset.i}"]`:''):'';
+  w.style.aspectRatio='auto';
   if(!run)run=loadRun();
   if(mode==='practice'&&!prac)prac=sget(PKEY);
   if(!M){M=mode==='daily'?run.cur:(prac&&prac.cur)}
-  let h=CSS+'<div class="ch">';
   if(M){
-    const head=mode==='daily'?(M.boss?'Sunday boss: the Great Owl':`Mission ${M.no+1} of 7 · ${DAYN[M.no]}`):'Practice meadow';
-    h+=`<div class="chHd"><span>${head}</span><small>Round ${M.round} of ${M.rounds}</small></div>`;
-    h+=`<div class="chObj">${M.boss?'Defeat the Great Owl, or hold out for 5 rounds. Protect the burrows.':`Protect the burrows for ${M.rounds} rounds. Bonus: ${BONUS[M.bonus].t} (${BONUS[M.bonus].prog(M)}).`}</div>`;
-    h+=coach()+boardHTML();
-    const s=sel&&M.units.find(u=>u.uid===sel);
-    const txt=M.phase==='enemy'?'Predators are striking…':s?(act?`${tdef(s).desc}`:s.moved?`${nm(s)} has moved. Tap ${tdef(s).ab} to act, or pick another chinchilla.`:`${nm(s)} · ${s.hp}/${s.max} health · moves ${s.mv}. Tap a blue tile to move, or ${tdef(s).ab} to act.`):(info||'Tap a chinchilla to move it, or tap anything on the map to learn what it does.');
-    h+=`<div class="chInfo" id="chInfo"></div>`;
-    h+=teamHTML();
-    h+=`<div class="chBtns"><button id="chAb" ${s&&!s.acted&&M.phase==='player'?'':'disabled'}>${s?(act?'Cancel':tdef(s).ab):'Ability'}</button><button id="chUndo" ${hist.length&&M.phase==='player'?'':'disabled'}>Undo</button><button id="chEnd" class="pri" ${M.phase==='player'?'':'disabled'}>End turn</button></div>`;
-    h+=`<div style="display:flex;justify-content:center;margin-top:8px"><button class="chBig" id="chHelp" style="padding:0 16px;min-height:40px;font-size:14px">How to play</button></div>`;
-    w.innerHTML=h+'</div>';$('chInfo').textContent=txt;
+    const v=M,head=mode==='daily'?(M.boss?'Sunday boss: the Great Owl':`Mission ${M.no+1} of 7 · ${DAYN[M.no]}`):'Practice meadow';
+    if(!busy){ordMap={};preds(M).forEach((p,k)=>ordMap[p.uid]=k+1)}
+    const lay=(id,vb)=>`<svg id="${id}" viewBox="0 0 ${W} ${W}" aria-hidden="true" ${vb||''}></svg>`;
+    w.innerHTML=CSS+`<div class="ch"><div class="chHd"><span>${head}</span><small data-tip="Rounds|Survive this many rounds to finish the mission.">Round ${M.round} of ${M.rounds}</small></div>
+<div class="chObj">${M.boss?'Defeat the Great Owl, or hold out for 5 rounds. Protect the burrows.':`Protect the burrows for ${M.rounds} rounds.<br>Bonus: ${BONUS[M.bonus].t} (${BONUS[M.bonus].prog(M)}).`}</div>
+<div class="chG"><div><div class="chB" id="chB"><div class="chTl" id="chTl"></div>${lay('chO1')}<div id="chU"></div>${lay('chO2')}<div id="chGh"></div><div id="chFx"></div></div></div>
+<div><div class="chInfo" id="chInfo" aria-live="polite"></div><div class="chBtns" id="chBtns"></div><div class="chSt" id="chSt"></div>${teamHTML()}${keyHTML()}${HELP}</div></div></div>`;
+    paintTiles(v);paintBtns();paintOver(v);
   }else if(mode==='daily'){
-    const no=run.res.length;const last=run.res[no-1];
+    const no=run.res.length;const last=run.res[no-1];let h=CSS+'<div class="ch chOne">';
     h+=`<div class="chCard"><h3>${run.won?'The herd is safe!':run.over?'The week is over':no?'Mission complete':'Chin Up'}</h3>`;
     if(last){h+=`<p>${last.boss?(last.owl?'You drove off the Great Owl!':'The Great Owl got away.'):''} ${last.safe} of ${last.total} burrows saved${last.bonus?(last.bonusOk?' · bonus done (team fully healed)':' · bonus missed'):''} · <b>${last.score} points</b>.</p>`;
       if(last.fallen.length)h+=`<p>${last.fallen.map(id=>TEAM0.find(t=>t.id===id).name).join(' and ')} fell and ${last.fallen.length>1?'are':'is'} out for the rest of the week.</p>`}
@@ -1059,45 +1286,70 @@ function render(){
     else if(run.over)h+=`<p>${run.won?'Your chinchillas won the week.':'Your chinchillas need to rest.'} A new week of missions starts Monday. Practice is open anytime.</p>`;
     else if(no<=dayIdx)h+=`<p>${no<dayIdx?`You have missions to catch up on. Next: ${DAYN[no]}${no===6?' (boss)':''}.`:`Today's mission is ready${no===6?': the Great Owl is coming':''}.`} Injuries carry over between missions.</p><button class="chBig pri" id="chGo" style="width:100%">Start ${no===6?'boss fight':'mission '+(no+1)}</button>`;
     else h+=`<p>That's today's mission. ${DAYN[no]}'s mission unlocks tomorrow.</p>`;
-    h+='</div>'+teamHTML();
-    h+=`<div style="display:flex;justify-content:center;margin-top:10px"><button class="chBig" id="chHelp" style="padding:0 16px;min-height:40px;font-size:14px">How to play</button></div>`;
-    w.innerHTML=h+'</div>';
+    w.innerHTML=h+'</div>'+teamHTML()+HELP+'</div>';
   }else{
     const l=prac&&prac.last;
-    h+=`<div class="chCard"><h3>Practice meadow</h3><p>${l?`Last practice: ${l.safe} of ${l.total} burrows saved · ${l.score} points. `:''}A fresh herd on a random map. Nothing here affects your week.</p><button class="chBig pri" id="chGo" style="width:100%">Start practice</button></div>`;
-    w.innerHTML=h+'</div>';
+    w.innerHTML=CSS+`<div class="ch chOne"><div class="chCard"><h3>Practice meadow</h3><p>${l?`Last practice: ${l.safe} of ${l.total} burrows saved · ${l.score} points. `:''}A fresh herd on a random map. Nothing here affects your week.</p><button class="chBig pri" id="chGo" style="width:100%">Start practice</button></div>${HELP}</div>`;
   }
-  bind();
+  if(fk){const f=w.querySelector(fk);if(f)f.focus({preventScroll:true})}
 }
-function bind(){
-  const b=$('chB');if(b)b.onclick=e=>{const c=e.target.closest('[data-i]');if(c)cellTap(+c.dataset.i)};
-  document.querySelectorAll('.chT').forEach(el=>el.onclick=()=>{if(!M||busy||M.phase!=='player')return;const u=M.units.find(u=>u.uid===+el.dataset.u);if(u)selUnit(u)});
-  const g=$('chGo');if(g)g.onclick=startMission;
-  const ab=$('chAb');if(ab)ab.onclick=()=>{act=!act;render()};
-  const un=$('chUndo');if(un)un.onclick=undo;
-  const en=$('chEnd');if(en)en.onclick=()=>{const n=sget('trio:chin:coach')||0;sset('trio:chin:coach',n+1);endTurn()};
-  const hp=$('chHelp');if(hp)hp.onclick=()=>sheet(0);
-  document.querySelectorAll('[data-up]').forEach(el=>el.onclick=()=>applyUp(run.pick.opts[+el.dataset.up]));
+
+// ---------- pointer, touch, keyboard ----------
+let tipT=0,held=false,hovI=-1;
+function hideTip(){clearTimeout(tipT);const t=document.getElementById('chTip');if(t)t.remove()}
+function showTip(el){
+  hideTip();let t,b;if(el.dataset.i!=null){if(!M)return;const q=tileTip(+el.dataset.i,VW||M);t=q.t;b=q.b}else[t,b]=el.dataset.tip.split('|');
+  const d=document.createElement('div');d.id='chTip';d.setAttribute('role','tooltip');d.style.cssText='position:fixed;z-index:20;max-width:250px;background:#14161b;color:#fff;border-radius:10px;padding:8px 11px;font-size:14px;line-height:1.35;pointer-events:none;box-shadow:0 4px 18px #0006,0 0 0 1px #fff3';
+  const B=document.createElement('b');B.textContent=t;B.style.display='block';d.append(B,b);document.body.appendChild(d);
+  const r=el.getBoundingClientRect(),q=d.getBoundingClientRect();
+  d.style.left=Math.max(8,Math.min(innerWidth-q.width-8,r.left+r.width/2-q.width/2))+'px';d.style.top=(r.top-q.height-8>8?r.top-q.height-8:Math.min(innerHeight-q.height-8,r.bottom+8))+'px';
 }
+const hot=e=>e.target.closest&&e.target.closest('[data-i],[data-tip]');
+function hover(el){ // el: what the mouse or keyboard focus is on, or null
+  const i=el&&el.dataset.i!=null?+el.dataset.i:-1,f=el&&el.dataset.f?+el.dataset.f:null;
+  if(!M||busy){hovI=i;return}
+  const o=i>=0&&at(M,i%W,i/W|0),pv=i>=0?whatIf(i):null,foc=pv?null:f||(o&&o.k!=='chin'?o.uid:null);
+  if(i===hovI&&foc===FOC&&!!pv===!!PV)return;hovI=i;
+  if(pv||PV||foc!==FOC){PV=pv;FOC=foc;paintOver(M)}
+}
+{
+  const w=$('wrap'),on=()=>cur==='chin';let px=0,py=0;
+  w.addEventListener('pointerover',e=>{if(!on()||e.pointerType==='touch')return;touch=false;const el=hot(e);hideTip();hover(el);if(el&&!PV)tipT=setTimeout(()=>{if(el.isConnected)showTip(el)},380)});
+  w.addEventListener('pointerleave',e=>{if(!on()||e.pointerType==='touch')return;hideTip();hover(null)});
+  w.addEventListener('pointerdown',e=>{if(!on())return;hideTip();held=false;touch=e.pointerType==='touch';if(!touch)return;px=e.clientX;py=e.clientY;const el=hot(e);if(el)tipT=setTimeout(()=>{if(el.isConnected){held=true;showTip(el)}},450)});
+  w.addEventListener('pointermove',e=>{if(on()&&touch&&!held&&Math.hypot(e.clientX-px,e.clientY-py)>10)clearTimeout(tipT)});
+  for(const t of['pointerup','pointercancel'])w.addEventListener(t,()=>{if(touch&&!held)clearTimeout(tipT)});
+  w.addEventListener('contextmenu',e=>{if(on()&&touch)e.preventDefault()});
+  w.addEventListener('focusin',e=>{if(on()&&e.target.matches(':focus-visible'))hover(hot(e))});
+  w.addEventListener('click',e=>{if(!on())return;if(held){held=false;return}
+    const b=e.target.closest('button');if(!b||b.getAttribute('aria-disabled')==='true')return;
+    const isTouch=touch&&e.detail!==0;
+    if(b.dataset.i!=null)return cellTap(+b.dataset.i,isTouch);
+    if(b.dataset.up!=null)return applyUp(run.pick.opts[+b.dataset.up]);
+    if(b.classList.contains('chT')){if(M&&!busy){const u=M.units.find(u=>u.uid===+b.dataset.u);if(u)selUnit(u)}return}
+    if(b.id==='chGo')startMission();if(b.id==='chHelp')sheet(0);if(b.id==='chUndo')undo();if(b.id==='chEnd')endTurn();
+    if(b.id==='chAb'){act=!act;PV=null;render()}});
+  document.addEventListener('pointerdown',e=>{if(!w.contains(e.target))hideTip()});addEventListener('scroll',hideTip,{passive:true});
+}
+
 // ---------- first-time instruction sheet ----------
 const PAGES=[
- ['Chin Up',`<div class="art">${chinSvg(TEAM0[0])}${chinSvg(TEAM0[1])}${chinSvg(TEAM0[2])}</div><p>Foxes, snakes and hawks are hunting the chinchilla burrows. Lead three chinchillas through one mission a day and keep the burrows standing.</p><p>Each mission lasts 4 rounds. Every burrow still standing at the end is a point.</p>`],
- ['Predators show their strikes',`<div class="art">${PSVG.fox}${PSVG.snake}${PSVG.hawk}</div><p>Before you move, every predator marks where it will strike with a <b style="color:#e0383e">red arrow and striped tiles</b>. Strikes happen after your turn.</p><p><b>Fox:</b> bites the next tile for 1. <b>Snake:</b> spits in a line and hits the first thing in the way for 1. <b>Hawk:</b> flies, and its talons hit the next tile for 2.</p>`],
- ['Your turn',`<p>Each chinchilla can <b>move</b> (blue tiles), then use its <b>ability</b> (orange tiles), once per round. You can act without moving, but you can't move after acting.</p><p><b>Pebble · Kick:</b> hit a neighbor for 1 and push it away.<br><b>Pip · Bounce:</b> leap 2–3 tiles; everything beside the landing spot gets pushed away.<br><b>Mochi · Dust:</b> daze a predator so it skips its strike, or coat a chinchilla so it ignores the next hit.</p><p>Undo takes back moves until you end the turn.</p>`],
- ['Pushing is the trick',`<p>A pushed predator <b>takes its strike with it</b>, so a push can make a strike miss, or even hit another predator.</p><p>Anything pushed into a rock, a burrow, the edge of the map or another creature takes 1 damage (and so does what it hit). Predators that can't fly fall into the <b>ravine</b> and are gone. So would a chinchilla.</p><p>Paw prints mark where new predators will arrive next round. Standing there blocks one, but costs 1 health.</p>`],
- ['The week',`<div class="art">${PSVG.owl}</div><p>Monday through Saturday bring one mission a day, each a little harder. On <b>Sunday</b>, the Great Owl attacks.</p><p>Injuries carry over (everyone heals 1 between missions, or fully if you complete the bonus goal). A chinchilla that falls is <b>out for the rest of the week</b>. After each mission, pick an upgrade.</p><p>Missed a day? You can catch up on earlier missions in order. Practice is always open.</p>`]];
+ ['Chin Up',()=>`<div class="art">${TEAM0.map(t=>chinSvg(t)).join('')}</div><p>Foxes, snakes and hawks are hunting the chinchilla burrows. Lead three chinchillas through one mission a day and keep the burrows standing.</p><p>Each mission lasts 4 rounds. Every burrow still standing at the end is a point.</p>`],
+ ['What is on the map',()=>`<div class="key">${BUR(2)}<span><b>Burrow.</b> Protect it. Two hits and it collapses.</span>${ravSvg('~~~~~~~'.split(''),0,0)}<span><b>Ravine.</b> A deep drop. Walkers pushed in are gone, chinchillas included. Flyers are safe.</span>${ROCK}<span><b>Rock.</b> Blocks the way. Anything pushed into it takes 1 damage.</span>${PAW}<span><b>Paw prints.</b> A predator arrives here after the strikes. Stand on it to block it, for 1 damage.</span></div><p>Hover over anything to see what it is. On a phone, press and hold.</p>`],
+ ['Predators strike in order',()=>`<div class="art">${PSVG.fox}${PSVG.snake}${PSVG.hawk}</div><p>Before you move, every predator shows where it will strike, and a <b>number</b> for when. The strike order list says what each strike will do.</p><p>If strike 1 defeats the predator with number 2, strike 2 never happens.</p><p><b>Fox:</b> bites the next tile for 1. <b>Snake:</b> spits in a line and hits the first thing for 1. <b>Hawk:</b> flies, and hits the next tile for 2.</p>`],
+ ['Your turn',()=>`<p>Each chinchilla can <b>move</b> (blue tiles), then use its <b>ability</b> (orange tiles), once per round. You can't move after acting.</p><p><b>Pebble · Kick:</b> hit a neighbor for 1 and push it away.<br><b>Pip · Bounce:</b> leap 2–3 tiles and push everything beside the landing spot.<br><b>Mochi · Dust:</b> daze a predator so it skips its strike, or coat a chinchilla so it ignores the next hit.</p><p><b>See it before you do it:</b> hover over a tile to watch what would happen. On a phone, tap once to preview and again to confirm. Undo takes back moves until you end the turn.</p>`],
+ ['Pushing is the trick',()=>`<p>A pushed predator <b>takes its strike with it</b>, so a push can make a strike miss, or even hit another predator.</p><p>Anything pushed into a rock, a burrow, the edge of the map or another creature takes 1 damage. A burrow or creature that gets bumped takes 1 too.</p><p>Blinking yellow health is what someone will lose if you end the turn now.</p>`],
+ ['The week',()=>`<div class="art">${PSVG.owl}</div><p>Monday through Saturday bring one mission a day, each a little harder. On <b>Sunday</b>, the Great Owl attacks.</p><p>Injuries carry over (everyone heals 1 between missions, or fully if you complete the bonus goal). A chinchilla that falls is <b>out for the rest of the week</b>. After each mission, pick an upgrade.</p><p>Missed a day? You can catch up on earlier missions in order. Practice is always open.</p>`]];
 function sheet(p){
   let el=document.getElementById('chSheet');if(!el){el=document.createElement('div');el.id='chSheet';el.className='chSheet';document.body.appendChild(el)}
   const[t,body]=PAGES[p];
-  el.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${t}"><h2>${t}</h2>${body}<div class="nav"><button id="shB">${p?'Back':'Skip'}</button><span>${p+1} / ${PAGES.length}</span><button class="pri" id="shN">${p<PAGES.length-1?'Next':'Let\'s go'}</button></div></div>`;
+  el.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${t}"><h2>${t}</h2>${body()}<div class="nav"><button id="shB">${p?'Back':'Skip'}</button><span>${p+1} / ${PAGES.length}</span><button class="pri" id="shN">${p<PAGES.length-1?'Next':'Let\'s go'}</button></div></div>`;
   const close=()=>{el.remove();sset('trio:chin:seen',1)};
-  document.getElementById('shB').onclick=()=>p?sheet(p-1):close();
-  document.getElementById('shN').onclick=()=>p<PAGES.length-1?sheet(p+1):close();
+  $('shB').onclick=()=>p?sheet(p-1):close();$('shN').onclick=()=>p<PAGES.length-1?sheet(p+1):close();
 }
-function show(m){if(m!==mode){mode=m;M=null;sel=null;act=false;hist=[];info=''}if(!sget('trio:chin:seen'))sheet(0);render()}
-return{show,_dbg:()=>({M,run,prac,busy,mode})};
+function show(m){TOK++;busy=false;VW=null;PV=null;FOC=null;if(M&&M.ended)M=null;if(m!==mode){mode=m;M=null;sel=null;act=false;hist=[];info=''}if(!sget('trio:chin:seen'))sheet(0);render()}
+return{show,leave:()=>{TOK++;hideTip()}};
 })();
-window.__chin=Chin;
 
 // ===== family scoreboard (Supabase) =====
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
