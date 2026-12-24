@@ -710,7 +710,20 @@ const PRED={
  fox:{name:'Fox',hp:2,move:3,fly:false,desc:'bites the tile next to it for 1'},
  snake:{name:'Snake',hp:2,move:2,fly:false,desc:'spits in a line and hits the first thing in the way for 1'},
  hawk:{name:'Hawk',hp:1,move:4,fly:true,desc:'flies; its talons hit the tile next to it for 2'},
- owl:{name:'Great Owl',hp:4,move:3,fly:true,desc:'flies; swoops through two tiles in a line for 2 each'}};
+ owl:{name:'Great Owl',hp:5,move:3,fly:true,boss:true,desc:'flies; swoops through two tiles in a line for 2 each, then screeches and pushes every creature next to it 1 tile away'},
+ puma:{name:'Puma',hp:6,move:3,fly:false,boss:true,desc:'pounces exactly 3 tiles in a line, over anything, for 2. Every creature beside the landing spot gets pushed 1 tile away'},
+ boa:{name:'Old Boa',hp:6,move:2,fly:false,boss:true,desc:'fills 3 tiles and squeezes everything touching it for 1. It is too heavy to push: a push does 1 damage instead'},
+ matriarch:{name:'Fox Matriarch',hp:6,move:3,fly:false,boss:true,desc:'bites the tile next to it for 1. While she is up and not dazed, every other fox strikes twice'}};
+const BOSSES=['owl','puma','boa','matriarch'];
+const BOSS={
+ owl:{moves:['Swoop: hits two tiles in a line for 2 each.','Screech: then pushes every creature next to it 1 tile away.','Flies over everything and can\'t fall into the ravine.'],
+  plan:'Push it so its swoop hits nothing, and keep chinchillas from standing beside it near the ravine. Strong kick wears it down fastest.',ups:['kick2','dust5']},
+ puma:{moves:['Pounce: leaps exactly 3 tiles in a line, over anything, and hits for 2.','Shockwave: pushes every creature beside the landing spot 1 tile away.','Too big to fall: a push into the ravine does 2 damage and it scrambles back.'],
+  plan:'It always lands 3 tiles away, so one push spoils its aim. Quick paws help you get to it and get clear.',ups:['move','kick2']},
+ boa:{moves:['Squeeze: does 1 damage to everything touching any part of it.','Fills 3 tiles, so it blocks paths too.','Too heavy to push: each push does 1 damage instead.'],
+  plan:'You can\'t move it, so wear it down or daze it. Every hit counts, and Big bounce hurts it twice.',ups:['kick2','bounce1','hp']},
+ matriarch:{moves:['Pack leader: while she is up and not dazed, every other fox strikes twice.','Call: two foxes arrive each round instead of one.','Her own bite is weak, 1 damage to the next tile.'],
+  plan:'Daze her or take her out early and the pack is ordinary. Expect a crowd, so Big bounce and Dust storm shine.',ups:['dust5','bounce1']}};
 const UPS={
  hp:{t:'Thick coat',d:n=>`${n} gets +1 max health and heals 1.`},
  move:{t:'Quick paws',d:n=>`${n} can move 1 more tile.`},
@@ -726,6 +739,8 @@ const pad=n=>String(n).padStart(2,'0');
 const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const now=new Date();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
 const dayIdx=(today.getDay()+6)%7;const wk=new Date(today);wk.setDate(today.getDate()-dayIdx);const WEEK=ds(wk);
+const bossOf=w=>{const n=Math.round((w-new Date(2026,11,21))/6048e5);return BOSSES[((n%4)+4)%4]};
+const WBOSS=bossOf(wk),NBOSS=bossOf(new Date(wk.getFullYear(),wk.getMonth(),wk.getDate()+7));
 const missionDate=no=>{const d=new Date(wk);d.setDate(wk.getDate()+no);return ds(d)};
 const DAYN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const sget=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
@@ -769,7 +784,7 @@ function connected(t){
   while(q.length){const i=q.pop();for(const[dx,dy]of DIRS){const x=i%W+dx,y=(i/W|0)+dy,j=y*W+x;if(inb(x,y)&&t[j]==='.'&&!seen.has(j)){seen.add(j);q.push(j)}}}
   return seen.size===all;
 }
-function genMission(seed,no,team){
+function genMission(seed,no,team,bk=WBOSS){
   const rng=makeRng(seed);const boss=no===6;
   for(let att=0;att<3000;att++){
     const strict=att<2500; // open maps only; the relaxed tail just guarantees a map always exists
@@ -786,20 +801,24 @@ function genMission(seed,no,team){
     const starts=pick(free().filter(i=>(i/W|0)>=5),alive.length);if(starts.length<alive.length)continue;
     const units=[];let uid=1;
     alive.forEach((c,k)=>units.push({uid:uid++,k:'chin',id:c.id,x:starts[k]%W,y:starts[k]/W|0,hp:c.hp,max:c.max,mv:c.move,moved:false,acted:false,coat:false}));
-    const pool=boss?['fox','hawk']:no<2?['fox','snake']:['fox','snake','hawk'];
+    const pool=boss?(bk==='matriarch'?['fox']:bk==='puma'?['fox','snake']:['fox','hawk']):no<2?['fox','snake']:['fox','snake','hawk'];
     const np=boss?1:[2,2,3,3,3,4][no];
     const pcells=pick(free().filter(i=>(i/W|0)<=1),np+1);if(pcells.length<np+1)continue;
-    if(boss)units.push(mkPred('owl',pcells[0],uid++));
+    if(boss){const b=mkPred(bk,pcells[0],uid++);
+      if(bk==='boa'){b.body=[];let[cx,cy]=[b.x,b.y];const busyT=i=>pcells.includes(i)||b.body.some(([a,q])=>q*W+a===i);
+        for(let k=0;k<2;k++){const n=DIRS.map(([dx,dy])=>[cx+dx,cy+dy]).filter(([a,q])=>inb(a,q)&&q<=1&&t[q*W+a]==='.'&&!busyT(q*W+a));if(!n.length)break;[cx,cy]=n[ri(rng,n.length)];b.body.push([cx,cy])}
+        if(b.body.length<2)continue}
+      units.push(b)}
     for(let k=boss?1:0;k<(boss?2:np);k++)units.push(mkPred(pool[ri(rng,pool.length)],pcells[k],uid++));
     // every chinchilla needs room to move
-    const m={no,seed,boss,t,bur:Object.fromEntries(bcells.map(i=>[i,2])),btotal:nb,units,uid,round:1,rounds:boss?5:4,spawns:[],
-      kills:0,rk:0,hurt:false,bonus:boss?null:Object.keys(BONUS)[ri(rng,4)],pool,spr:boss?1:(no<5?1:2),phase:'player',log:[],owlDead:false,ended:false};
+    const m={no,seed,boss,bk:boss?bk:null,t,bur:Object.fromEntries(bcells.map(i=>[i,2])),btotal:nb,units,uid,round:1,rounds:boss?5:4,spawns:[],
+      kills:0,rk:0,hurt:false,bonus:boss?null:Object.keys(BONUS)[ri(rng,4)],pool,spr:boss?(bk==='matriarch'?2:1):(no<5?1:2),phase:'player',log:[],owlDead:false,ended:false};
     if(units.filter(u=>u.k==='chin').some(u=>reach(m,u).length<(strict?8:3)))continue;
     planEnemies(m,false);chooseSpawns(m);return m;
   }
 }
 function mkPred(kind,i,uid){const p=PRED[kind];return{uid,k:kind,x:i%W,y:i/W|0,hp:p.hp,max:p.hp,mv:p.move,fly:p.fly,tgt:null,daze:false}}
-const at=(m,x,y)=>m.units.find(u=>u.x===x&&u.y===y);
+const at=(m,x,y)=>m.units.find(u=>u.x===x&&u.y===y||u.body&&u.body.some(([a,b])=>a===x&&b===y));
 const tile=(m,x,y)=>inb(x,y)?m.t[y*W+x]:'X';
 const isBur=(m,x,y)=>tile(m,x,y)==='B'&&m.bur[y*W+x]>0;
 // walkable for ground: '.' or destroyed burrow rubble
@@ -807,7 +826,7 @@ const walk=(m,x,y)=>{const c=tile(m,x,y);return c==='.'||(c==='B'&&!(m.bur[y*W+x
 function reach(m,u,par){ // tiles a unit can end its move on
   const fly=u.fly,res=[],seen=new Set([u.y*W+u.x]);let fr=[[u.x,u.y]];
   for(let s=0;s<u.mv;s++){const nf=[];for(const[x,y]of fr)for(const[dx,dy]of DIRS){const a=x+dx,b=y+dy;if(!inb(a,b)||seen.has(b*W+a))continue;
-    const o=at(m,a,b);if(fly){const c=tile(m,a,b);seen.add(b*W+a);if(par)par[b*W+a]=y*W+x;nf.push([a,b]);if(!o&&(c==='.'||c==='~'||(c==='B'&&!isBur(m,a,b))))res.push([a,b])}
+    const o=at(m,a,b);if(o&&u.body)continue;if(fly){const c=tile(m,a,b);seen.add(b*W+a);if(par)par[b*W+a]=y*W+x;nf.push([a,b]);if(!o&&(c==='.'||c==='~'||(c==='B'&&!isBur(m,a,b))))res.push([a,b])}
     else{if(!walk(m,a,b))continue;if(o&&(o.k==='chin')!==(u.k==='chin'))continue;seen.add(b*W+a);if(par)par[b*W+a]=y*W+x;nf.push([a,b]);if(!o)res.push([a,b])}}fr=nf}
   return res;
 }
@@ -816,21 +835,29 @@ function pathTo(m,u,x,y){const par={};reach(m,u,par);const p=[[x,y]];let k=y*W+x
 function strikeTiles(m,p,x,y,d){
   const[dx,dy]=d;
   if(p.k==='snake'){let a=x+dx,b=y+dy;while(inb(a,b)){const c=tile(m,a,b);if(c==='#'||isBur(m,a,b)||at(m,a,b))return[[a,b,1]];a+=dx;b+=dy}return[]}
+  if(p.k==='puma')return inb(x+3*dx,y+3*dy)?[[x+3*dx,y+3*dy,2]]:[];
+  if(p.k==='boa'){const B=[[x,y],...p.body],own=new Set(B.map(([a,b])=>b*W+a)),out=[];for(const[a,b]of B)for(const[ex,ey]of DIRS){const c=a+ex,e=b+ey,i=e*W+c;if(inb(c,e)&&!own.has(i)){own.add(i);out.push([c,e,1])}}return out}
   if(p.k==='owl')return[[x+dx,y+dy,2],[x+2*dx,y+2*dy,2]].filter(([a,b])=>inb(a,b));
   return inb(x+dx,y+dy)?[[x+dx,y+dy,p.k==='hawk'?2:1]]:[];
 }
+// where a strike's shockwave pushes from: beside the owl, or around the puma's landing spot
+function shockAt(m,p,di){if(p.k==='owl')return[p.x,p.y];if(p.k==='puma'){const T=strikeTiles(m,p,p.x,p.y,DIRS[di]);return T.length?[T[0][0],T[0][1]]:null}return null}
+const trail=(path,body)=>path.slice(0,-1).reverse().concat(body).slice(0,2);
 function planEnemies(m,move){
   for(const p of m.units.filter(u=>u.k!=='chin')){
     const cands=[[p.x,p.y]].concat(move?reach(m,p):[]);let best=null;
-    for(const[cx,cy]of cands){const ox=p.x,oy=p.y;p.x=cx;p.y=cy;
+    for(const[cx,cy]of cands){const ox=p.x,oy=p.y,ob=p.body;if(ob)p.body=trail(pathTo(m,p,cx,cy),ob);p.x=cx;p.y=cy;
       for(let di=0;di<4;di++){let s=0;for(const[a,b,dmg]of strikeTiles(m,p,cx,cy,DIRS[di])){if(isBur(m,a,b))s+=10+dmg;else{const o=at(m,a,b);if(o&&o!==p)s+=o.k==='chin'?7+dmg:-6}}
         // close in on burrows (and chinchillas) when nothing is in reach yet
         let db=99,dc=99;for(const k in m.bur)if(m.bur[k]>0){const bx=k%W,by=k/W|0;db=Math.min(db,Math.abs(bx-cx)+Math.abs(by-cy))}
         for(const c of m.units)if(c.k==='chin')dc=Math.min(dc,Math.abs(c.x-cx)+Math.abs(c.y-cy));
         s-=.5*(db===99?0:db)+.2*(dc===99?0:dc);s-=(Math.abs(cx-ox)+Math.abs(cy-oy))*.01;s-=di*.001;
         if(!best||s>best.s)best={s,x:cx,y:cy,di}}
-      p.x=ox;p.y=oy}
-    const path=EV?pathTo(m,p,best.x,best.y):null;p.x=best.x;p.y=best.y;p.tgt=best.di;if(move)emit(m,{t:'move',uid:p.uid,n:nm(p),path,di:best.di});
+      p.x=ox;p.y=oy;if(ob)p.body=ob}
+    const path=EV||p.body?pathTo(m,p,best.x,best.y):null;
+    if(p.body){const b0=p.body;for(let k=1;k<path.length-1;k++){p.x=path[k][0];p.y=path[k][1];p.body=trail(path.slice(0,k+1),b0);emit(m,{t:'move',uid:p.uid,n:nm(p),path:path.slice(k-1,k+1),di:0,more:true})}
+      p.body=trail(path,b0);if(path.length>2)path.splice(0,path.length-2)}
+    p.x=best.x;p.y=best.y;p.tgt=best.di;if(move)emit(m,{t:'move',uid:p.uid,n:nm(p),path,di:best.di});
   }
 }
 function chooseSpawns(m){
@@ -845,17 +872,19 @@ function hurt(m,u,d,why){
   if(u.k==='chin'){if(u.coat){u.coat=false;m.log.push(`${nm(u)}'s dust coat blocked the hit`);emit(m,{t:'block',uid:u.uid,n:nm(u),x:u.x,y:u.y});return}m.hurt=true}
   u.hp-=d;emit(m,{t:'dmg',uid:u.uid,k:u.k,n:nm(u),x:u.x,y:u.y,d,hp:Math.max(0,u.hp)});if(u.hp<=0)kill(m,u,why)}
 function kill(m,u,why){m.units=m.units.filter(v=>v!==u);
-  if(u.k==='chin'){m.hurt=true;m.log.push(`${nm(u)} fell${why?' '+why:''}!`)}else{m.kills++;if(u.k==='owl')m.owlDead=true;m.log.push(`${PRED[u.k].name} defeated${why?' '+why:''}`)}
+  if(u.k==='chin'){m.hurt=true;m.log.push(`${nm(u)} fell${why?' '+why:''}!`)}else{m.kills++;if(PRED[u.k].boss)m.owlDead=true;m.log.push(`${PRED[u.k].name} defeated${why?' '+why:''}`)}
   emit(m,{t:why==='into the ravine'?'fall':'kill',uid:u.uid,k:u.k,n:nm(u),x:u.x,y:u.y})}
 function hitTile(m,a,b,d){
   if(isBur(m,a,b)){const i=b*W+a;m.bur[i]=Math.max(0,m.bur[i]-d);if(!m.bur[i])m.log.push('A burrow collapsed!');emit(m,{t:'bdmg',i,x:a,y:b,d,hp:m.bur[i]});return}
   const o=at(m,a,b);if(o)hurt(m,o,d);
 }
 function push(m,u,[dx,dy]){
+  if(u.body){emit(m,{t:'bump',uid:u.uid,n:nm(u),x:u.x,y:u.y,dx,dy,into:'',heavy:true});hurt(m,u,1,'from the push');return}
   const a=u.x+dx,b=u.y+dy;const bump=into=>emit(m,{t:'bump',uid:u.uid,n:nm(u),x:u.x,y:u.y,dx,dy,into});
   if(!inb(a,b)||tile(m,a,b)==='#'){bump(inb(a,b)?'the rock':'the edge of the map');hurt(m,u,1,'from the bump');return}
   if(isBur(m,a,b)){bump('the burrow');hurt(m,u,1,'from the bump');hitTile(m,a,b,1);return}
   const o=at(m,a,b);if(o){bump(nm(o));hurt(m,u,1,'from the bump');if(m.units.includes(o))hurt(m,o,1,'from the bump');return}
+  if(tile(m,a,b)==='~'&&!u.fly&&u.k!=='chin'&&PRED[u.k].boss){bump('the ravine edge');hurt(m,u,2,'from the fall');return}
   const from=[u.x,u.y];u.x=a;u.y=b;emit(m,{t:'push',uid:u.uid,k:u.k,n:nm(u),from,to:[a,b],dx,dy});
   if(tile(m,a,b)==='~'&&!u.fly){if(u.k!=='chin')m.rk++;kill(m,u,'into the ravine')}
 }
@@ -879,7 +908,8 @@ function abTargets(m,u){
 function doAbility(m,u,a,b){
   if(u.id==='pebble'){const o=at(m,a,b);const d=[Math.sign(a-u.x),Math.sign(b-u.y)];emit(m,{t:'kick',uid:u.uid,x:u.x,y:u.y,dx:d[0],dy:d[1]});hurt(m,o,hasUp(u,'kick2')?2:1);if(m.units.includes(o))push(m,o,d)}
   if(u.id==='pip'){const from=[u.x,u.y];u.x=a;u.y=b;emit(m,{t:'leap',uid:u.uid,from,to:[a,b]});const big=hasUp(u,'bounce1');
-    for(const d of DIRS){const o=at(m,a+d[0],b+d[1]);if(!o)continue;if(big)hurt(m,o,1);if(m.units.includes(o))push(m,o,d)}}
+    const did=new Set();
+    for(const d of DIRS){const o=at(m,a+d[0],b+d[1]);if(!o||did.has(o))continue;did.add(o);if(big)hurt(m,o,1);if(m.units.includes(o))push(m,o,d)}}
   if(u.id==='mochi'){const o=at(m,a,b);if(o.k==='chin')o.coat=true;else o.daze=true;emit(m,{t:'dust',uid:u.uid,x:u.x,y:u.y,tx:a,ty:b,tu:o.uid,n:nm(o),coat:o.k==='chin'})}
   u.acted=true;u.moved=true;
 }
@@ -892,9 +922,15 @@ function strikePhase(m){
   for(const o of order){const p=m.units.find(u=>u.uid===o.uid);
     if(!p){emit(m,{t:'gone',...o});continue}
     if(p.daze||p.tgt==null){p.tgt=null;emit(m,{t:'skip',...o,x:p.x,y:p.y});continue}
-    const di=p.tgt,T=strikeTiles(m,p,p.x,p.y,DIRS[di]);p.tgt=null;
-    emit(m,{t:'strike',...o,k:p.k,x:p.x,y:p.y,di,T});
-    for(const[a,b,d]of T)hitTile(m,a,b,d)}
+    const di=p.tgt,sh=shockAt(m,p,di),lead=p.k==='fox'&&m.units.some(u=>u.k==='matriarch'&&!u.daze);p.tgt=null;
+    for(let k=0;k<(lead?2:1)&&m.units.includes(p);k++){const T=strikeTiles(m,p,p.x,p.y,DIRS[di]);
+      emit(m,{t:'strike',...o,k:p.k,x:p.x,y:p.y,di,T,again:k>0});
+      for(const[a,b,d]of T)hitTile(m,a,b,d)}
+    if(!sh||!m.units.includes(p))continue;const[a,b]=sh;
+    if(p.k==='puma'&&walk(m,a,b)&&!at(m,a,b)){const from=[p.x,p.y];p.x=a;p.y=b;emit(m,{t:'leap',uid:p.uid,from,to:[a,b]})}
+    const near=DIRS.map(d=>[d,at(m,a+d[0],b+d[1])]).filter(([,u])=>u&&u!==p);
+    if(near.length)emit(m,{t:'shock',uid:p.uid,k:p.k,x:a,y:b});
+    for(const[d,u]of near)if(m.units.includes(u))push(m,u,d)}
 }
 function endRound(m){ // true when the mission is over
   chins(m).forEach(c=>c.coat=false);
@@ -929,12 +965,14 @@ function finishData(m){
 function upgradeOpts(r,no){
   const rng=makeRng(WEEK+'|up'+no);const alive=r.team.filter(c=>c.alive);const opts=[];
   for(const c of alive){opts.push({k:'hp',who:c.id});if(!c.ups.includes('move'))opts.push({k:'move',who:c.id});const sp=Object.keys(UPS).find(k=>UPS[k].who===c.id);if(sp&&!c.ups.includes(sp))opts.push({k:sp,who:c.id})}
-  return shuffle(rng,opts).slice(0,2);
+  const all=shuffle(rng,opts),pick=all.slice(0,3),fits=o=>BOSS[WBOSS].ups.includes(o.k);
+  if(!pick.some(fits)){const f=all.find(fits);if(f)pick[pick.length-1]=f} // always offer something that suits this week's boss
+  return pick;
 }
 function applyUp(o){const c=run.team.find(c=>c.id===o.who);if(o.k==='hp'){c.max++;c.hp=Math.min(c.max,c.hp+1)}else if(o.k==='move'){c.move++}c.ups.push(o.k);run.pick=null;sset(RKEY,run);render()}
-function startMission(){
+function startMission(bossRun){
   if(mode==='daily'){const no=run.res.length;M=genMission('chin|'+WEEK+'|'+no,no,run.team)}
-  else{prac={team:newTeam(),cur:null,last:null};const no=ri(Math.random,6);M=genMission('chinp|'+Math.random(),Math.min(no,4),prac.team)}
+  else{prac={team:newTeam(),cur:null,last:null};const no=ri(Math.random,6);M=genMission('chinp|'+Math.random(),bossRun?6:Math.min(no,4),prac.team)}
   hist=[];sel=null;act=false;PV=null;info='';saveAll();render();
 }
 
@@ -954,13 +992,15 @@ function whatIf(i){
 function forecast(m){
   const c=clone(m),ev=capture(()=>strikePhase(c)),by={};let cur=null;
   for(const e of ev){
-    if(e.t==='strike')cur=by[e.uid]={cls:'meh',parts:[],n:e.ord};
+    if(e.t==='strike')cur=by[e.uid]=e.again?by[e.uid]:{cls:'meh',parts:[],n:e.ord};
     else if(e.t==='skip'){by[e.uid]={cls:'meh',parts:['dazed, skips'],off:true};cur=null}
     else if(e.t==='gone'){by[e.uid]={cls:'good',parts:['defeated before it can strike'],off:true};cur=null}
     else if(cur){
       if(e.t==='bdmg'){cur.cls='bad';cur.parts.push(e.hp?`burrow −${e.d}`:'burrow collapses')}
       if(e.t==='dmg'){if(e.k==='chin')cur.cls='bad';else if(cur.cls!=='bad')cur.cls='good';cur.parts.push(`${e.n} −${e.d}`)}
       if(e.t==='block')cur.parts.push(`${e.n}'s coat blocks it`);
+      if(e.t==='push')cur.parts.push(`pushes ${e.n}`);
+      if(e.t==='fall'){if(e.k==='chin')cur.cls='bad';else if(cur.cls!=='bad')cur.cls='good';cur.parts.push(`${e.n} falls into the ravine`)}
       if(e.t==='kill')cur.parts[cur.parts.length-1]+=e.k==='chin'?' (falls!)':' (defeated)'}
   }
   for(const k in by)if(!by[k].parts.length)by[k].parts.push('hits nothing');
@@ -971,7 +1011,7 @@ function summarize(ev,base){
   const L=new Map();const g=(k,n,x,y)=>{if(!L.has(k))L.set(k,{n,parts:[],tot:0,x,y});return L.get(k)};
   for(const e of ev){
     if(e.t==='push'){const r=g(e.uid,e.n);r.parts.push('pushed '+dirName(e.dx,e.dy));r.x=e.to[0];r.y=e.to[1]}
-    if(e.t==='bump'){const r=g(e.uid,e.n,e.x,e.y);r.parts.push('bumps '+e.into);r.x=e.x;r.y=e.y}
+    if(e.t==='bump'){const r=g(e.uid,e.n,e.x,e.y);r.parts.push(e.heavy?'too heavy to push':'bumps '+e.into);r.x=e.x;r.y=e.y}
     if(e.t==='dmg'){const r=g(e.uid,e.n,e.x,e.y);r.tot+=e.d;r.hp=e.hp;r.x=e.x;r.y=e.y}
     if(e.t==='bdmg'){const r=g('b'+e.i,'Burrow',e.x,e.y);r.tot+=e.d;r.hp=e.hp;r.bur=true;if(!e.hp)r.end='collapses'}
     if(e.t==='block'){const r=g(e.uid,e.n,e.x,e.y);r.parts.push('coat blocks the hit');r.tag='blocked'}
@@ -993,6 +1033,15 @@ function ravSvg(t,x,y){const o=(a,b)=>!inb(a,b)||t[b*W+a]!=='~';let s='<rect wid
 const BUR=hp=>hp>0?`<svg viewBox="0 0 40 40"><path d="M29 14V3" stroke="#5a3a20" stroke-width="1.600"/><path d="M29 3l9 3-9 4z" fill="#e0383e"/><path d="M1 37Q3 11 20 10 37 11 39 37z" fill="#a8683a"/><path d="M5 26q2-10 10-13M35 27q-1-7-5-11" stroke="#c98a55" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M8 37V27a12 12 0 0 1 24 0V37z" fill="#5a3a20"/><path d="M11 37V28a9 9 0 0 1 18 0V37z" fill="#ffd98a"/><circle cx="15.500" cy="24.500" r="3.200" fill="#b9bcc4"/><circle cx="24.500" cy="24.500" r="3.200" fill="#b9bcc4"/><circle cx="15.500" cy="24.500" r="1.700" fill="#f3b6c2"/><circle cx="24.500" cy="24.500" r="1.700" fill="#f3b6c2"/><path d="M13 37V32a7 6 0 0 1 14 0V37z" fill="#b9bcc4"/><circle cx="17.500" cy="31" r="1.300" fill="#14161b"/><circle cx="22.500" cy="31" r="1.300" fill="#14161b"/><ellipse cx="20" cy="33.500" rx="1.200" ry=".8" fill="#e58aa0"/>${hp<2?'<path d="M8 20l5 4-3 4M31 15l-2 5 5 3" stroke="#2c1a0e" stroke-width="1.600" fill="none"/>':''}</svg>`
  :`<svg viewBox="0 0 40 40"><path d="M2 37q5-9 12-7 5-7 12-1 8-2 12 8z" fill="#7d5a3e"/><path d="M8 31l14-9M17 34l15-12M12 23l8 11" stroke="#4a2f1b" stroke-width="3" stroke-linecap="round"/></svg>`;
 const PAW='<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff" fill-opacity=".45" stroke="#7a1f22" stroke-width="1.500" stroke-dasharray="4 3"/><g fill="#7a1f22"><ellipse cx="20" cy="26" rx="6.500" ry="5"/><circle cx="11.500" cy="18" r="2.700"/><circle cx="17" cy="13" r="2.700"/><circle cx="23.500" cy="13" r="2.700"/><circle cx="28.500" cy="18" r="2.700"/></g></svg>';
+
+// ---------- boss art ----------
+Object.assign(PSVG,{
+ puma:'<svg viewBox="0 0 40 40"><circle cx="8" cy="10" r="5.500" fill="#b98146"/><circle cx="32" cy="10" r="5.500" fill="#b98146"/><circle cx="8" cy="10" r="2.500" fill="#4a2f1b"/><circle cx="32" cy="10" r="2.500" fill="#4a2f1b"/><path d="M5 18Q6 6 20 6T35 18Q36 30 27 35H13Q4 30 5 18z" fill="#cf9a5b"/><ellipse cx="20" cy="28" rx="9" ry="7" fill="#f4e3c8"/><path d="M9 17l7 2.500M31 17l-7 2.500" stroke="#4a2f1b" stroke-width="2" stroke-linecap="round"/><circle cx="13.500" cy="20.500" r="2.300" fill="#9be15d"/><circle cx="26.500" cy="20.500" r="2.300" fill="#9be15d"/><ellipse cx="13.500" cy="20.500" rx=".8" ry="2" fill="#14161b"/><ellipse cx="26.500" cy="20.500" rx=".8" ry="2" fill="#14161b"/><path d="M17 24h6l-3 3.500z" fill="#7a3b36"/><path d="M14 30q6 3 12 0" stroke="#7a3b36" stroke-width="1.500" fill="none"/><path d="M16 31l1 3 1-2.600M24 31l-1 3-1-2.600" fill="#fff"/></svg>',
+ boa:'<svg viewBox="0 0 40 40"><path d="M20 4Q36 6 35 22 34 35 20 36 6 35 5 22 4 6 20 4z" fill="#8a5a2b"/><path d="M20 5l6 8-6 9-6-9z" fill="#4c2e12"/><path d="M9 28q11 7 22 0" stroke="#4c2e12" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="11" cy="19" r="3.600" fill="#ffe14d"/><circle cx="29" cy="19" r="3.600" fill="#ffe14d"/><ellipse cx="11" cy="19" rx="1.100" ry="3" fill="#14161b"/><ellipse cx="29" cy="19" rx="1.100" ry="3" fill="#14161b"/><path d="M7 15l7 1M33 15l-7 1" stroke="#4c2e12" stroke-width="2"/><path d="M20 31v5l-2.500 3M20 36l2.500 3" stroke="#e0383e" stroke-width="1.500" fill="none"/></svg>',
+ matriarch:'<svg viewBox="0 0 40 40"><path d="M4 4l9 12h14l9-12-1 18q-3 13-15 15Q8 35 5 22z" fill="#a83e1c"/><path d="M7 9l4 7M33 9l-4 7" stroke="#2a1a10" stroke-width="2.500"/><path d="M9 22q11 5 22 0-2 13-11 14.500Q11 35 9 22z" fill="#efe6dc"/><path d="M12 14l3-8 5 6 5-6 3 8z" fill="#ffd23f" stroke="#a87600" stroke-width="1"/><circle cx="20" cy="11" r="1.500" fill="#e0383e"/><circle cx="14" cy="21" r="2.200" fill="#14161b"/><circle cx="26" cy="21" r="2.200" fill="#14161b"/><path d="M10 17l6 1.500M30 17l-6 1.500" stroke="#2a1a10" stroke-width="1.800"/><circle cx="20" cy="32" r="2.200" fill="#14161b"/><path d="M29 24l3 5" stroke="#a83e1c" stroke-width="1.500"/></svg>'});
+const boaBody=u=>{const P=[[u.x,u.y],...u.body].map(([x,y])=>`${x+.5},${y+.5}`).join(' '),l=(c,w,x='')=>`<polyline points="${P}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;return l('#3a220d',.72)+l('#8a5a2b',.62)+l('#4c2e12',.3,'stroke-dasharray=".02 .42"')+l('#d9b06a',.09,'stroke-dasharray=".02 .42" stroke-dashoffset=".21"')};
+function bossCard(k,when){const p=PRED[k],b=BOSS[k];
+  return`<div class="chCard chBoss"><div>${PSVG[k]}</div><div><h3>${when}: ${p.name}</h3><p>${p.hp} health</p></div><ul>${b.moves.map(m=>`<li>${m}</li>`).join('')}</ul><p><b>Plan for it:</b> ${b.plan}</p></div>`}
 
 const CSS=`<style>
 body.chinOn .wrap{width:100%}
@@ -1047,6 +1096,8 @@ body.chinOn .wrap{width:100%}
 .chHelp{display:flex;justify-content:center;margin-top:10px}.chHelp button{padding:0 16px;min-height:44px;font-size:14px}
 .chCard{background:var(--card);border-radius:16px;padding:18px;margin-bottom:10px}
 .chCard h3{margin:0 0 6px;font-size:24px;line-height:1.1;font-weight:900}.chCard p{margin:6px 0;color:var(--mute)}
+.chBoss{display:grid;grid-template-columns:64px minmax(0,1fr);gap:0 12px;align-items:center;border:2px solid #b3171e}.chBoss svg{width:64px;height:64px;display:block}.chBoss h3{font-size:20px;margin:0}.chBoss p{margin:2px 0}.chBoss ul,.chBoss>p{grid-column:1/-1}.chBoss ul{margin:8px 0;padding-left:18px;font-size:15px;line-height:1.4}.chBoss>p{font-size:15px}
+.chUp em{font-style:normal;font-weight:800;font-size:13px;color:light-dark(#b3171e,#ff8d90)}.un.big>svg{left:1%;top:-3%;width:98%;height:98%}
 .chUp{display:grid;gap:8px;margin-top:10px}.chUp button{text-align:left;border:2px solid light-dark(#e3dfd7,#343a44);background:var(--bg);color:var(--ink);border-radius:12px;padding:12px;font:inherit}.chUp b{display:block}
 .chWeek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0}
 .chWeek div{border-radius:8px;padding:6px 0;text-align:center;font-size:13px;font-weight:800;background:light-dark(#e9e5dc,#2a2f38);color:var(--mute)}
@@ -1086,16 +1137,20 @@ function paintOver(v){
   if(!busy){ordMap={};preds(v).forEach((p,k)=>ordMap[p.uid]=k+1)}
   // strikes: striped tiles, arrows, and the order number on each struck tile
   let s1='<defs><pattern id="stp" width=".22" height=".22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".11" height=".22" fill="#e0383e" fill-opacity=".62"/></pattern></defs>',s2='';const cnt={};
-  for(const p of preds(pa)){if(p.tgt==null||p.daze)continue;const T=strikeTiles(pa,p,p.x,p.y,DIRS[p.tgt]);if(!T.length)continue;
+  for(const p of preds(pa)){if(p.tgt==null||p.daze)continue;const T=strikeTiles(pa,p,p.x,p.y,DIRS[p.tgt]);const sh=shockAt(pa,p,p.tgt);
+    if(sh)for(const[dx,dy]of DIRS){const cx=sh[0]+.5+dx*.62,cy=sh[1]+.5+dy*.62;if(inb(sh[0]+dx,sh[1]+dy))s2+=`<path d="M${cx-dy*.2},${cy-dx*.2}L${cx+dx*.16},${cy+dy*.16}L${cx+dy*.2},${cy+dx*.2}" fill="none" stroke="#fff" stroke-width=".15" stroke-linecap="round" stroke-linejoin="round"/><path d="M${cx-dy*.2},${cy-dx*.2}L${cx+dx*.16},${cy+dy*.16}L${cx+dy*.2},${cy+dx*.2}" fill="none" stroke="#b3171e" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"/>`}
+    if(!T.length)continue;
     const off=fc&&fc.by[p.uid]&&fc.by[p.uid].off,op=(FOC&&FOC!==p.uid?.2:1)*(off?.35:1),[dx,dy]=DIRS[p.tgt],[a,b]=T[T.length-1];
     for(const[q,r]of T){s1+=`<rect x="${q}" y="${r}" width="1" height="1" fill="url(#stp)" opacity="${op}"/><rect x="${q+.03}" y="${r+.03}" width=".94" height=".94" fill="none" stroke="#e0383e" stroke-width=".06" opacity="${op}"/>`;
       const k=r*W+q,n=cnt[k]=(cnt[k]||0)+1;s2+=`<g opacity="${op}"><circle cx="${q+1.03-n*.3}" cy="${r+.19}" r=".155" fill="#b3171e" stroke="#fff" stroke-width=".035"/><text x="${q+1.03-n*.3}" y="${r+.27}" text-anchor="middle" font-size=".22" font-weight="900" fill="#fff">${ordMap[p.uid]||p.ord||''}</text></g>`}
+    if(p.k==='boa')continue;
     s1+=arrow([[p.x+.5+dx*.3,p.y+.5+dy*.3],[a+.5-dx*.12,b+.5-dy*.12]],'#e0383e',.09,`opacity="${op}"${off?' stroke-dasharray=".14 .12"':''}`)}
+  for(const u of v.units)if(u.body)s1+=boaBody(u);
   // creatures and burrow health, with the health they stand to lose blinking
   const tr=pv?tracks(pv.ev,v):null;let h='';
   for(const u of v.units){const c=u.k==='chin',f=fc&&fc.m.units.find(q=>q.uid===u.uid),n=ordMap[u.uid]||u.ord,q=pa.units.find(q=>q.uid===u.uid);
     const off=!c&&fc&&(!q||fc.by[u.uid]&&fc.by[u.uid].off);
-    h+=`<div class="un${c&&u.acted&&!busy?' done':''}${tr&&tr.tr[u.uid]?' gh':''}${u.coat?' coat':''}" data-u="${u.uid}" style="left:${pct(u.x)};top:${pct(u.y)}">${c?chinSvg(tdef(u)):PSVG[u.k]}${pips(u.hp,fc?(f?f.hp:0):u.hp,u.max,!c)}${!c&&n?`<span class="od${off?' off':''}">${n}</span>`:''}${u.daze?'<span class="tag">dazed</span>':''}</div>`}
+    h+=`<div class="un${!c&&PRED[u.k].boss?' big':''}${c&&u.acted&&!busy?' done':''}${tr&&tr.tr[u.uid]?' gh':''}${u.coat?' coat':''}" data-u="${u.uid}" style="left:${pct(u.x)};top:${pct(u.y)}">${c?chinSvg(tdef(u)):PSVG[u.k]}${pips(u.hp,fc?(f?f.hp:0):u.hp,u.max,!c)}${!c&&n?`<span class="od${off?' off':''}">${n}</span>`:''}${u.daze?'<span class="tag">dazed</span>':''}</div>`}
   for(const i in v.bur)if(v.bur[i]>0)h+=`<div class="un" data-b="${i}" style="left:${pct(i%W)};top:${pct(i/W|0)}">${pips(v.bur[i],fc?fc.m.bur[i]:v.bur[i],2)}</div>`;
   // the preview itself
   if(pv){
@@ -1144,17 +1199,19 @@ function float(x,y,t,cls=''){const f=$('chFx');if(!f||FF)return;const d=document
   if(!calm())d.animate([{opacity:0,translate:'0 40%'},{opacity:1,translate:'0 0',offset:.15},{opacity:1,offset:.7},{opacity:0,translate:'0 -90%'}],{duration:1100,fill:'forwards'});setTimeout(()=>d.remove(),1100)}
 function burst(x,y){const f=$('chFx');if(!f||FF)return;const d=document.createElement('div');d.className='un';d.style.left=pct(x-.5);d.style.top=pct(y-.5);d.innerHTML=`<svg viewBox="0 0 1 1">${star(.5,.5,.45,'#ffd23f')}</svg>`;f.appendChild(d);if(!calm())d.animate([{transform:'scale(.3)'},{transform:'scale(1.1)',opacity:1},{transform:'scale(1.3)',opacity:0}],{duration:320,fill:'forwards'});setTimeout(()=>d.remove(),320)}
 async function shot(x,y,a,b,col){const f=$('chFx');if(!f||FF)return;const d=document.createElement('div');d.className='un';d.style.left=pct(x);d.style.top=pct(y);d.innerHTML=`<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="7" fill="${col}" stroke="#fff" stroke-width="2"/></svg>`;f.appendChild(d);const n=Math.max(1,Math.hypot(a-x,b-y));await ani(d,[{transform:tr(0,0)},{transform:tr(a-x,b-y)}],110*n+80);d.remove()}
-const VERB={fox:'bites',snake:'spits',hawk:'slashes',owl:'swoops'};
+const VERB={fox:'bites',snake:'spits',hawk:'slashes',owl:'swoops',puma:'pounces',boa:'squeezes',matriarch:'bites'};
 async function stepAnim(e,m){
   const el=uEl(e.uid),say=t=>{const n=$('chInfo');if(n)n.textContent=t},now=()=>{document.querySelectorAll('.chSt li').forEach(l=>l.classList.toggle('now',l.dataset.f===String(e.uid)))};
   switch(e.t){
-    case'move':{const[a,b]=e.path[0],n=e.path.length-1;if(!e.mine)say(n?`${e.n} moves and lines up its next strike.`:`${e.n} stays put and lines up its next strike.`);
+    case'move':{const[a,b]=e.path[0],n=e.path.length-1;if(!e.mine&&!e.more)say(n?`${e.n} moves and lines up its next strike.`:`${e.n} stays put and lines up its next strike.`);
       if(n)await ani(el,e.path.map(([x,y])=>({transform:tr(x-a,y-b)})),(e.mine?120:170)*n+60);else if(!e.mine)await ani(el,[{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],220);break}
     case'leap':{const dx=e.to[0]-e.from[0],dy=e.to[1]-e.from[1];await ani(el,[{transform:tr(0,0)},{transform:tr(dx/2,dy/2-.45,1.4)},{transform:tr(dx,dy)}],480);burst(e.to[0]+.5,e.to[1]+.9);break}
     case'kick':await ani(el,[{transform:tr(0,0)},{transform:tr(e.dx*.4,e.dy*.4)}],150);burst(e.x+.5+e.dx*.7,e.y+.5+e.dy*.7);break;
     case'dust':await shot(e.x,e.y,e.tx,e.ty,'#e9dcc3');float(e.tx,e.ty,e.coat?'Coated':'Dazed',e.coat?'':'good');await wait(350);break;
-    case'strike':{now();const[dx,dy]=DIRS[e.di],n=e.T.length;say(`Strike ${e.ord}: ${e.n} ${VERB[e.k]}!`);await wait(280);
+    case'strike':{now();const[dx,dy]=DIRS[e.di],n=e.T.length;say(e.again?`${e.n} strikes again! The Matriarch is leading the pack.`:`Strike ${e.ord}: ${e.n} ${VERB[e.k]}!`);await wait(280);
       if(e.k==='snake'){if(n)await shot(e.x,e.y,e.T[0][0],e.T[0][1],'#7ddb4a')}
+      else if(e.k==='boa'){e.T.forEach(([a,b])=>burst(a+.5,b+.5));await ani(el,[{transform:'scale(1)'},{transform:'scale(1.3)'},{transform:'scale(1)'}],420)}
+      else if(e.k==='puma'){await ani(el,[{transform:'scale(1)'},{transform:tr(-dx*.2,-dy*.2,.85)}],240);if(n)burst(e.T[0][0]+.5,e.T[0][1]+.5)}
       else{const L=e.k==='owl'?1.3:.55;await ani(el,[{transform:tr(0,0)},{transform:tr(-dx*.15,-dy*.15)},{transform:tr(dx*L,dy*L)}],300);if(n)burst(e.x+.5+dx*.8,e.y+.5+dy*.8);ani(el,[{transform:tr(dx*L,dy*L)},{transform:tr(0,0)}],160)}
       if(!e.hits)float(...(n?e.T[0]:[e.x,e.y]),'Miss');await wait(160);break}
     case'skip':now();say(`Strike ${e.ord}: ${e.n} is dazed and skips.`);float(e.x,e.y,'Skips','good');await wait(650);break;
@@ -1162,6 +1219,7 @@ async function stepAnim(e,m){
     case'push':{const dx=e.to[0]-e.from[0],dy=e.to[1]-e.from[1];await ani(el,[{transform:tr(0,0)},{transform:tr(dx,dy)}],280);break}
     case'bump':await ani(el,[{transform:tr(0,0)},{transform:tr(e.dx*.35,e.dy*.35)}],130);burst(e.x+.5+e.dx*.5,e.y+.5+e.dy*.5);await ani(el,[{transform:tr(e.dx*.35,e.dy*.35)},{transform:tr(0,0)}],130);break;
     case'dmg':float(e.x,e.y,'−'+e.d,e.k==='chin'?'bad':'good');await ani(el,[{filter:'none'},{filter:'brightness(2.2)'},{filter:'none'},{filter:'brightness(2.2)'},{filter:'none'}],320,{fill:'none'});break;
+    case'shock':{const f=$('chFx');say(`${e.k==='owl'?'The Great Owl screeches':'The Puma lands hard'} and everything beside it is pushed!`);if(f&&!FF){const d=document.createElement('div');d.className='un';d.style.left=pct(e.x);d.style.top=pct(e.y);d.innerHTML='<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="#fff" stroke-width="5"/><circle cx="20" cy="20" r="18" fill="none" stroke="#b3171e" stroke-width="2"/></svg>';f.appendChild(d);await ani(d,[{transform:'scale(.4)',opacity:1},{transform:'scale(2.6)',opacity:0}],420);d.remove()}break}
     case'bdmg':{float(e.x,e.y,e.hp?'−'+e.d:'Collapsed!','bad');const t=document.querySelector(`#chTl [data-i="${e.i}"] svg`);await ani(t,[0,-6,6,-5,5,0].map(q=>({transform:`translateX(${q}%)`})),380,{fill:'none'});break}
     case'block':float(e.x,e.y,'Blocked');await wait(450);break;
     case'fall':float(e.x,e.y,'Falls!',e.k==='chin'?'bad':'good');await ani(el,[{transform:'scale(1)',opacity:1},{transform:'translateY(15%) scale(.1) rotate(200deg)',opacity:0}],520);break;
@@ -1178,7 +1236,7 @@ async function play(ev,m,done){
     await stepAnim(e,m);if(T!==TOK)return;
     VW=e.after;paintTiles(VW);paintOver(VW);
     if(e.t==='spawn')await ani(uEl(e.uid),[{transform:'scale(0)'},{transform:'scale(1.2)'},{transform:'scale(1)'}],360);
-    if(e.t==='move'&&!e.mine)await wait(180);
+    if(e.t==='move'&&!e.mine&&!e.more)await wait(180);
     if(T!==TOK)return;
   }
   if(m.ended)await wait(700);if(T!==TOK)return;
@@ -1217,12 +1275,12 @@ function cellTap(i,isTouch){
 
 // ---------- words ----------
 function tileTip(i,v){
-  const x=i%W,y=i/W|0,o=v.units.find(u=>u.x===x&&u.y===y),c=v.t[i];let t,b;
+  const x=i%W,y=i/W|0,o=at(v,x,y),c=v.t[i];let t,b;
   if(o&&o.k==='chin'){const d=tdef(o);t=`${d.name} the ${d.role}`;b=`${o.hp} of ${o.max} health. Moves ${o.mv}. ${d.desc}${o.coat?' Coated: ignores its next hit this round.':''}`}
   else if(o){const p=PRED[o.k],n=ordMap[o.uid];t=p.name;b=`${o.hp} of ${o.max} health. It ${p.desc}. ${o.daze?'Dazed: skips this strike.':n?`Strikes number ${n} this round.`:''}`;
     if(M&&!busy&&v===M&&!o.daze){const f=forecast(M).by[o.uid];if(f)b+=` Right now: ${f.parts.join(', ')}.`}}
   else if(c==='B'){t=v.bur[i]>0?'Burrow':'Collapsed burrow';b=v.bur[i]>0?`Protect this! Chinchilla kits live inside. ${v.bur[i]} of 2 strength left. Each one standing at the end is a point.`:'Nothing left to protect. Creatures can walk over it.'}
-  else if(c==='~'){t='Ravine';b='A deep drop. Foxes, snakes and chinchillas pushed in are gone. Hawks and owls fly over it.'}
+  else if(c==='~'){t='Ravine';b='A deep drop. Foxes, snakes and chinchillas pushed in are gone. Flyers are safe, and a boss that can\'t fly takes 2 damage and climbs out.'}
   else if(c==='#'){t='Rock';b='Blocks movement and snake spit. Anything pushed into it takes 1 damage.'}
   else{t='Open ground';b='Anyone can stand here.'}
   if(v.spawns.some(q=>q.i===i)){t=o?t:'Paw prints';b=(o?b+' ':'')+'A predator arrives here after the strikes. A chinchilla standing here blocks it but takes 1 damage.'}
@@ -1270,7 +1328,7 @@ function teamHTML(){
     return`<button class="chT${sel&&u&&sel===u.uid?' on':''}${c.alive?'':' dead'}" data-u="${u?u.uid:''}" data-tip="${t.name} the ${t.role}|${t.desc} ${hp} of ${mx} health, moves ${c.move}.${up}">${chinSvg(t,!c.alive)}${t.name}<small>${st}</small><span class="pips">${Array.from({length:mx},(_,k)=>`<i class="${k<hp?'f':''}"></i>`).join('')}</span></button>`}).join('')}</div>`;
 }
 function weekHTML(){
-  return`<div class="chWeek">${DAYN.map((d,k)=>{const r=run.res[k];const cls=r?(r.fallen.length&&!run.team.some(c=>c.alive)&&k===run.res.length-1?'lost':'done'):(k===run.res.length&&k<=dayIdx&&!run.over?'now':'');return`<div class="${cls}" data-tip="${d}|${r?`${r.safe} of ${r.total} burrows saved, ${r.score} points.`:k===6?'Boss fight: the Great Owl.':'Mission '+(k+1)+'.'}">${d.slice(0,2)}${k===6?' ★':''}</div>`}).join('')}</div>`;
+  return`<div class="chWeek">${DAYN.map((d,k)=>{const r=run.res[k];const cls=r?(r.fallen.length&&!run.team.some(c=>c.alive)&&k===run.res.length-1?'lost':'done'):(k===run.res.length&&k<=dayIdx&&!run.over?'now':'');return`<div class="${cls}" data-tip="${d}|${r?`${r.safe} of ${r.total} burrows saved, ${r.score} points.`:k===6?`Boss fight: the ${PRED[WBOSS].name}.`:'Mission '+(k+1)+'.'}">${d.slice(0,2)}${k===6?' ★':''}</div>`}).join('')}</div>`;
 }
 const HELP='<div class="chHelp"><button class="chBig" id="chHelp">How to play</button></div>';
 function keyHTML(){const k=(svg,n,t)=>`<span data-tip="${n}|${t}">${svg}${n}</span>`;
@@ -1283,28 +1341,28 @@ function render(){
   if(mode==='practice'&&!prac)prac=sget(PKEY);
   if(!M){M=mode==='daily'?run.cur:(prac&&prac.cur)}
   if(M){
-    const v=M,head=mode==='daily'?(M.boss?'Sunday boss: the Great Owl':`Mission ${M.no+1} of 7 · ${DAYN[M.no]}`):'Practice meadow';
+    const v=M,head=mode==='daily'?(M.boss?`Sunday boss: the ${PRED[M.bk||'owl'].name}`:`Mission ${M.no+1} of 7 · ${DAYN[M.no]}`):M.boss?`Practice: the ${PRED[M.bk||'owl'].name}`:'Practice meadow';
     if(!busy){ordMap={};preds(M).forEach((p,k)=>ordMap[p.uid]=k+1)}
     const lay=(id,vb)=>`<svg id="${id}" viewBox="0 0 ${W} ${W}" aria-hidden="true" ${vb||''}></svg>`;
     w.innerHTML=CSS+`<div class="ch"><div class="chHd"><span>${head}</span><small data-tip="Rounds|Survive this many rounds to finish the mission.">Round ${M.round} of ${M.rounds}</small></div>
-<div class="chObj">${M.boss?'Defeat the Great Owl, or hold out for 5 rounds. Protect the burrows.':`Protect the burrows for ${M.rounds} rounds.<br>Bonus: ${BONUS[M.bonus].t} (${BONUS[M.bonus].prog(M)}).`}</div>
+<div class="chObj">${M.boss?`Defeat the ${PRED[M.bk||'owl'].name}, or hold out for 5 rounds. Protect the burrows.`:`Protect the burrows for ${M.rounds} rounds.<br>Bonus: ${BONUS[M.bonus].t} (${BONUS[M.bonus].prog(M)}).`}</div>
 <div class="chG"><div><div class="chB" id="chB"><div class="chTl" id="chTl"></div>${lay('chO1')}<div id="chU"></div>${lay('chO2')}<div id="chGh"></div><div id="chFx"></div></div></div>
-<div><div class="chInfo" id="chInfo" aria-live="polite"></div><div class="chBtns" id="chBtns"></div><div class="chSt" id="chSt"></div>${teamHTML()}${keyHTML()}${HELP}</div></div></div>`;
+<div><div class="chInfo" id="chInfo" aria-live="polite"></div><div class="chBtns" id="chBtns"></div><div class="chSt" id="chSt"></div>${teamHTML()}${mode==='daily'&&!M.boss?`<div class="chKey"><span data-tip="This Sunday: ${PRED[WBOSS].name}|${BOSS[WBOSS].moves.join(' ')}">${PSVG[WBOSS]}This Sunday: ${PRED[WBOSS].name}</span></div>`:''}${keyHTML()}${HELP}</div></div></div>`;
     paintTiles(v);paintBtns();paintOver(v);
   }else if(mode==='daily'){
     const no=run.res.length;const last=run.res[no-1];let h=CSS+'<div class="ch chOne">';
     h+=`<div class="chCard"><h3>${run.won?'The herd is safe!':run.over?'The week is over':no?'Mission complete':'Chin Up'}</h3>`;
-    if(last){h+=`<p>${last.boss?(last.owl?'You drove off the Great Owl!':'The Great Owl got away.'):''} ${last.safe} of ${last.total} burrows saved${last.bonus?(last.bonusOk?' · bonus done (team fully healed)':' · bonus missed'):''} · <b>${last.score} points</b>.</p>`;
+    if(last){h+=`<p>${last.boss?(last.owl?`You drove off the ${PRED[WBOSS].name}!`:`The ${PRED[WBOSS].name} got away.`):''} ${last.safe} of ${last.total} burrows saved${last.bonus?(last.bonusOk?' · bonus done (team fully healed)':' · bonus missed'):''} · <b>${last.score} points</b>.</p>`;
       if(last.fallen.length)h+=`<p>${last.fallen.map(id=>TEAM0.find(t=>t.id===id).name).join(' and ')} fell and ${last.fallen.length>1?'are':'is'} out for the rest of the week.</p>`}
     h+=weekHTML();
-    if(run.pick){h+=`<p><b>Choose an upgrade</b> for the rest of the week:</p><div class="chUp">${run.pick.opts.map((o,k)=>{const n=TEAM0.find(t=>t.id===o.who).name;return`<button data-up="${k}"><b>${UPS[o.k].t} · ${n}</b>${UPS[o.k].d(n)}</button>`}).join('')}</div>`}
+    if(run.pick){h+=`<p><b>Choose an upgrade</b> for the rest of the week:</p><div class="chUp">${run.pick.opts.map((o,k)=>{const n=TEAM0.find(t=>t.id===o.who).name;return`<button data-up="${k}"><b>${UPS[o.k].t} · ${n}</b>${UPS[o.k].d(n)}${BOSS[WBOSS].ups.includes(o.k)?`<br><em>Good against the ${PRED[WBOSS].name}</em>`:''}</button>`}).join('')}</div>`}
     else if(run.over)h+=`<p>${run.won?'Your chinchillas won the week.':'Your chinchillas need to rest.'} A new week of missions starts Monday. Practice is open anytime.</p>`;
-    else if(no<=dayIdx)h+=`<p>${no<dayIdx?`You have missions to catch up on. Next: ${DAYN[no]}${no===6?' (boss)':''}.`:`Today's mission is ready${no===6?': the Great Owl is coming':''}.`} Injuries carry over between missions.</p><button class="chBig pri" id="chGo" style="width:100%">Start ${no===6?'boss fight':'mission '+(no+1)}</button>`;
+    else if(no<=dayIdx)h+=`<p>${no<dayIdx?`You have missions to catch up on. Next: ${DAYN[no]}${no===6?' (boss)':''}.`:`Today's mission is ready${no===6?`: the ${PRED[WBOSS].name} is coming`:''}.`} Injuries carry over between missions.</p><button class="chBig pri" id="chGo" style="width:100%">Start ${no===6?'boss fight':'mission '+(no+1)}</button>`;
     else h+=`<p>That's today's mission. ${DAYN[no]}'s mission unlocks tomorrow.</p>`;
-    w.innerHTML=h+'</div>'+teamHTML()+HELP+'</div>';
+    w.innerHTML=h+'</div>'+(run.over?bossCard(NBOSS,"Next week's boss"):bossCard(WBOSS,"This Sunday's boss"))+teamHTML()+HELP+'</div>';
   }else{
     const l=prac&&prac.last;
-    w.innerHTML=CSS+`<div class="ch chOne"><div class="chCard"><h3>Practice meadow</h3><p>${l?`Last practice: ${l.safe} of ${l.total} burrows saved · ${l.score} points. `:''}A fresh herd on a random map. Nothing here affects your week.</p><button class="chBig pri" id="chGo" style="width:100%">Start practice</button></div>${HELP}</div>`;
+    w.innerHTML=CSS+`<div class="ch chOne"><div class="chCard"><h3>Practice meadow</h3><p>${l?`Last practice: ${l.safe} of ${l.total} burrows saved · ${l.score} points. `:''}A fresh herd on a random map. Nothing here affects your week.</p><button class="chBig pri" id="chGo" style="width:100%">Start practice</button><button class="chBig" id="chGoB" style="width:100%;margin-top:8px;background:var(--bg)">Practice the ${PRED[WBOSS].name}</button></div>${bossCard(WBOSS,"This week's boss")}${HELP}</div>`;
   }
   if(fk){const f=w.querySelector(fk);if(f)f.focus({preventScroll:true})}
 }
@@ -1342,7 +1400,7 @@ function hover(el){ // el: what the mouse or keyboard focus is on, or null
     if(b.dataset.i!=null)return cellTap(+b.dataset.i,isTouch);
     if(b.dataset.up!=null)return applyUp(run.pick.opts[+b.dataset.up]);
     if(b.classList.contains('chT')){if(M&&!busy){const u=M.units.find(u=>u.uid===+b.dataset.u);if(u)selUnit(u)}return}
-    if(b.id==='chGo')startMission();if(b.id==='chHelp')sheet(0);if(b.id==='chUndo')undo();if(b.id==='chEnd')endTurn();
+    if(b.id==='chGo')startMission(false);if(b.id==='chGoB')startMission(true);if(b.id==='chHelp')sheet(0);if(b.id==='chUndo')undo();if(b.id==='chEnd')endTurn();
     if(b.id==='chAb'){act=!act;PV=null;render()}});
   document.addEventListener('pointerdown',e=>{if(!w.contains(e.target))hideTip()});addEventListener('scroll',hideTip,{passive:true});
 }
@@ -1354,7 +1412,7 @@ const PAGES=[
  ['Predators strike in order',()=>`<div class="art">${PSVG.fox}${PSVG.snake}${PSVG.hawk}</div><p>Before you move, every predator shows where it will strike, and a <b>number</b> for when. The strike order list says what each strike will do.</p><p>If strike 1 defeats the predator with number 2, strike 2 never happens.</p><p><b>Fox:</b> bites the next tile for 1. <b>Snake:</b> spits in a line and hits the first thing for 1. <b>Hawk:</b> flies, and hits the next tile for 2.</p>`],
  ['Your turn',()=>`<p>Each chinchilla can <b>move</b> (blue tiles), then use its <b>ability</b> (orange tiles), once per round. You can't move after acting.</p><p><b>Pebble · Kick:</b> hit a neighbor for 1 and push it away.<br><b>Pip · Bounce:</b> leap 2–3 tiles and push everything beside the landing spot.<br><b>Mochi · Dust:</b> daze a predator so it skips its strike, or coat a chinchilla so it ignores the next hit.</p><p><b>See it before you do it:</b> hover over a tile to watch what would happen. On a phone, tap once to preview and again to confirm. Undo takes back moves until you end the turn.</p>`],
  ['Pushing is the trick',()=>`<p>A pushed predator <b>takes its strike with it</b>, so a push can make a strike miss, or even hit another predator.</p><p>Anything pushed into a rock, a burrow, the edge of the map or another creature takes 1 damage. A burrow or creature that gets bumped takes 1 too.</p><p>Blinking yellow health is what someone will lose if you end the turn now.</p>`],
- ['The week',()=>`<div class="art">${PSVG.owl}</div><p>Monday through Saturday bring one mission a day, each a little harder. On <b>Sunday</b>, the Great Owl attacks.</p><p>Injuries carry over (everyone heals 1 between missions, or fully if you complete the bonus goal). A chinchilla that falls is <b>out for the rest of the week</b>. After each mission, pick an upgrade.</p><p>Missed a day? You can catch up on earlier missions in order. Practice is always open.</p>`]];
+ ['The week',()=>`<div class="art">${BOSSES.map(k=>PSVG[k]).join('')}</div><p>Monday through Saturday bring one mission a day, each a little harder. On <b>Sunday</b>, that week\'s boss attacks.</p><p>Injuries carry over (everyone heals 1 between missions, or fully if you complete the bonus goal). A chinchilla that falls is <b>out for the rest of the week</b>. After each mission, pick an upgrade.</p><p>There are four bosses, and they take turns. You can see this week\'s boss and what it does from Monday, so pick upgrades with it in mind.</p><p>Missed a day? You can catch up on earlier missions in order. Practice is always open.</p>`]];
 function sheet(p){
   let el=document.getElementById('chSheet');if(!el){el=document.createElement('div');el.id='chSheet';el.className='chSheet';document.body.appendChild(el)}
   const[t,body]=PAGES[p];

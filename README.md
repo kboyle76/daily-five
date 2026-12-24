@@ -3,8 +3,8 @@
 Six daily games — Stars, Halves, Trail, Glow, Tumble and Chin Up — with a family scoreboard.
 
 **Chin Up** is a turn-based tactics game: three chinchillas defend their burrows from foxes, snakes and hawks.
-One mission a day Monday–Saturday, the Great Owl boss on Sunday. Injuries, fallen chinchillas and upgrades
-carry through the week (stored per browser). Its score is points: burrows saved, +1 for the bonus goal, +3 for beating the owl.
+One mission a day Monday–Saturday, a boss on Sunday. Bosses rotate weekly: Great Owl, Puma, Old Boa, Fox Matriarch. Injuries, fallen chinchillas and upgrades
+carry through the week (stored per browser). Its score is points: burrows saved, +1 for the bonus goal, +3 for beating the boss.
 Everyone gets the same puzzles each day (generated from the date), plus unlimited practice puzzles.
 
 ## Files
